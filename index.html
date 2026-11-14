@@ -223,7 +223,7 @@ textarea { min-height: 4.5rem; resize: vertical; }
       <div><label for="sClimbDays">Climbing days per week</label>
         <select id="sClimbDays"><option>2</option><option>3</option><option selected>4</option><option>5</option></select></div>
       <div><label for="sFocus">Climbing focus</label>
-        <select id="sFocus"><option value="balanced">Balanced</option><option value="strength">Strength</option><option value="project">Route project</option></select></div>
+        <select id="sFocus"><option value="balanced">Balanced</option><option value="strength">Bouldering</option><option value="base">Routes: base phase</option><option value="peak">Routes: peak phase</option></select></div>
     </div>
     <div class="actions">
       <button type="button" class="secondary" id="cancelSettings">Cancel</button>
@@ -239,6 +239,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('pc.' + k, JSON.stringify(v)); } catch {} }
 };
 const settings = Object.assign({ url: '', token: '', fiveK: '22:30', runsPerWeek: 4, climbDays: 4, focus: 'balanced' }, store.get('settings', {}));
+if (settings.focus === 'project') settings.focus = 'base';   // "Route project" became the two route phases
 
 /* ---------- Dates ---------- */
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -251,9 +252,11 @@ const dayNum = s => fromIso(s).toLocaleDateString('en-GB', { day: 'numeric', mon
 
 /* ---------- Reading the free-text log ---------- */
 function classifySeg(t) {
-  const out = { tags: [], km: null, mins: null, kind: null, legsHard: false, football: false, climb: [] };
+  const out = { tags: [], km: null, mins: null, kind: null, legsHard: false, football: false, climb: [], unwell: false };
   const tag = x => { if (!out.tags.includes(x)) out.tags.push(x); };
   if (/\bsick\b|\bill\b|injur|\bflu\b|covid/.test(t)) tag('sick');
+  const softIll = /under the weather|not over (this|the|my|a|that) (cold|bug|virus|cough)|still (ill|sick|poorly|coughing|full of cold)|feeling (rough|unwell|ill|poorly|sick)|\b(bad|heavy|head|chest|stinking) cold\b|\bman flu\b|chest infection|\bvirus\b|\bfever\b/;
+  out.unwell = out.tags.includes('sick') || (softIll.test(t) && !/last (week|month)|\bago\b/.test(t));
   if (/\brest\b/.test(t) && !out.tags.includes('sick')) tag('rest');
 
   const kmMatch = t.match(/(\d+(?:\.\d+)?)\s*(?:k|km|kms)\b/);
@@ -283,29 +286,38 @@ function classifySeg(t) {
   return out;
 }
 
-/* Climbing session types and how hard they are on fingers (3 = high, 1 = low). */
-const CLIMB_LOAD = { hangs: 3, limit: 3, outdoor: 3, pickups: 2, pe: 2, easy: 1 };
+/* Climbing session types and how hard they are on fingers (3 = high, 1 = low).
+   Energy-system names follow Alex Barrows: an cap = long boulders, an pow = short-rest boulders,
+   aero pow = pumpy circuits, aero cap = long easy climbing. */
+const CLIMB_LOAD = { limit: 3, hangs: 3, outdoor: 3, ancap: 3, anpow: 3, aeropow: 2, pickups: 2, volume: 2, aerocap: 1, easy: 1 };
 function climbKinds(t, isRun) {
-  const climbWord = /shed|board|boulder|climb|\bwall\b|\btor\b|depot|crag|project|route|circuit|fingerboard|\bfb\b|hang|repeaters|pickup|moon|kilter|redpoint|\bfont\b|mecca|raven/;
+  const climbWord = /shed|board|boulder|climb|\bwall\b|\btor\b|depot|crag|project|route|circuit|fingerboard|\bfb\b|hang|repeaters|pickup|moon|kilter|redpoint|\bfont\b|mecca|raven|\barc(ing)?\b|aero[\s-]?(cap|pow)|\ban[\s-]?(cap|pow)|4\s*[x×]\s*4/;
   if (!climbWord.test(t)) return [];
   if (isRun && !/climb|boulder|board|shed|route|crag|fingerboard|pickup/.test(t)) return [];
   const k = [];
-  if (/fingerboard|hangboard|\bfb\b|max hang|\bhangs\b|repeaters/.test(t)) k.push('hangs');
-  if (/pickup|pinch block/.test(t)) k.push('pickups');
-  if (/circuit|4\s*x\s*4|\blaps\b|pump|power endurance|\bpe\b|\barc\b/.test(t)) k.push('pe');
-  if (/\btor\b|raven|mecca|redpoint|crag|outdoor|sport route|\bfont\b/.test(t)) k.push('outdoor');
-  const easy = /potter|light|easy|social|family|\bkids\b|technique/.test(t);
-  if (/shed|\bboard|limit|project|moon|kilter/.test(t) && !easy) k.push('limit');
-  if (!k.length) k.push(easy ? 'easy' : (/shed|board|boulder|depot|wall|climb/.test(t) ? 'limit' : 'easy'));
-  if (easy && !k.includes('easy') && k.every(x => x === 'limit')) return ['easy'];
+  const add = x => { if (!k.includes(x)) k.push(x); };
+  if (/fingerboard|hangboard|\bfb\b|max hang|\bhangs\b|repeaters/.test(t)) add('hangs');
+  if (/pickup|pinch block/.test(t)) add('pickups');
+  if (/\ban(aerobic)?[\s-]*cap|long boulder|long problem|link(ed)?[\s-]?(up|problem|boulder)/.test(t)) add('ancap');
+  if (/\ban(aerobic)?[\s-]*pow|short[\s-]rest boulder/.test(t)) add('anpow');
+  const t2 = t.replace(/\ban(aerobic)?[\s-]*(cap(acity)?|pow(er)?)/g, ' ');   // so "anaerobic" isn't read as "aerobic"
+  if (/aero(bic)?[\s-]*pow|circuit|4\s*[x×]\s*4|\blaps\b|pump|power endurance|\bpe\b|on the minute/.test(t2)) add('aeropow');
+  if (/aero(bic)?[\s-]*cap|\barc(ing)?\b/.test(t2)) add('aerocap');
+  if (/\bvolume\b|mileage|pyramid/.test(t)) add('volume');
+  if (/\btor\b|raven|mecca|redpoint|crag|outdoor|sport route|\bfont\b/.test(t)) add('outdoor');
+  const easy = /potter|light|easy|social|family|\bkids\b|technique|gentle|steady|ease[\s-]back|easing/.test(t);
+  if (/shed|\bboard|limit|project|moon|kilter/.test(t) && !easy) add('limit');
+  if (!k.length) add(easy ? 'easy' : (/shed|board|boulder|depot|wall|climb/.test(t) ? 'limit' : 'easy'));
+  if (easy && k.every(x => x === 'limit')) return ['easy'];
   return k;
 }
 const climbLoad = c => Math.max(0, ...c.climb.map(k => CLIMB_LOAD[k] || 1));
+const onWall = c => c.climb.some(k => k !== 'hangs' && k !== 'pickups');
 
 /* Split multi-activity days ("cycle 24 km\nAlso ran 5 km") and merge, keeping run details from the run part. */
 function classify(text) {
   const t = (text || '').toLowerCase();
-  const out = { tags: [], km: null, mins: null, kind: null, legsHard: false, football: false, climb: [] };
+  const out = { tags: [], km: null, mins: null, kind: null, legsHard: false, football: false, climb: [], unwell: false };
   if (!t.trim()) return out;
   const segs = t.split(/\n+|\balso\b/).map(s => s.trim()).filter(Boolean).map(classifySeg);
   const rank = ['easy', 'long', 'hills', 'intervals', 'threshold', 'race'];
@@ -313,6 +325,7 @@ function classify(text) {
     s.tags.forEach(x => { if (!out.tags.includes(x)) out.tags.push(x); });
     out.legsHard = out.legsHard || s.legsHard;
     out.football = out.football || s.football;
+    out.unwell = out.unwell || s.unwell;
     s.climb.forEach(k => { if (!out.climb.includes(k)) out.climb.push(k); });
     if (s.tags.includes('run') && (!out.kind || rank.indexOf(s.kind) > rank.indexOf(out.kind))) {
       out.kind = s.kind; out.km = s.km; out.mins = s.mins;
@@ -332,123 +345,293 @@ function paces(fiveK) {
            threshold: `${f(per * 1.08)}/km`, interval: `${f(per * 0.99)}/km` };
 }
 
-/* ---------- Next session ---------- */
-function suggest(days) {
+/* ---------- Shared: illness, breaks and recovery weeks ---------- */
+// back[0] is the day before the target day, back[1] the day before that, and so on.
+function lookBack(days, n) {
   const today = todayIso();
   const byDate = Object.fromEntries(days.map(d => [d.date, { ...d, c: classify(d.text) }]));
   const target = byDate[today] && byDate[today].text ? addDays(today, 1) : today;
   const get = s => byDate[s] || { date: s, text: '', c: classify('') };
-  const window = n => Array.from({ length: n }, (_, i) => get(addDays(target, -(i + 1))));
-  const last7 = window(7), last42 = window(42);
-  const runs7 = last7.filter(d => d.c.tags.includes('run'));
+  return { today, target, get, back: Array.from({ length: n }, (_, i) => get(addDays(target, -(i + 1)))) };
+}
+
+// Hard sessions wait for 7 clear days after an illness of 3+ days, or 3 clear days after a shorter one.
+function illness(back) {
+  const i = back.slice(0, 28).findIndex(d => d.c.unwell);
+  if (i < 0) return { ago: null, gate: false };
+  const episode = back.slice(i, i + 14).filter(d => d.c.unwell).length;
+  const need = episode >= 3 ? 7 : 3;
+  const trained = back[i].c.tags.some(t => ['run', 'climb', 'football', 'cycle'].includes(t));
+  const word = /injur/.test((back[i].text || '').toLowerCase()) ? 'injured' : 'ill';
+  return { ago: i + 1, clear: i, episode, need, gate: i < need, trained, word };
+}
+
+// Finds the most recent break of 10+ days in a sport and how many sessions have been done since.
+// tiers: [minimum days off, easy sessions, reduced hard sessions, easy window, reduced window], longest first.
+// The reduced stage lasts until that many hard sessions have been done after the easy ones.
+// The windows (days since the first session back) stop an old break from mattering for ever.
+function layoff(back, did, isHard, tiers) {
+  const ago = [];
+  back.forEach((d, i) => { if (did(d)) ago.push(i + 1); });
+  ago.push(back.length + 10);                       // stands for "nothing earlier in the log"
+  let brk = 0, since = 0, sparse = false;
+  const none = ago.length === 1;                    // nothing logged at all in this window
+  if (none) brk = back.length;
+  else if (ago[0] >= 10) {
+    brk = ago[0];
+    // One isolated session between two breaks doesn't count as being back.
+    if (ago.length > 2 && ago[1] - ago[0] >= 10) { brk = Math.min(ago[1], back.length); sparse = true; }
+  }
+  else for (let i = 0; i < ago.length - 1 && ago[i] <= 35; i++) {
+    if (ago[i + 1] - ago[i] >= 10) { brk = ago[i + 1] - ago[i]; since = i + 1; break; }
+  }
+  const tier = tiers.find(t => brk >= t[0]);
+  if (!tier) return { brk: 0, since: 0, stage: null };
+  const [, easyN, hardN, easyWindow, reducedWindow] = tier;
+  const firstBack = since ? ago[since - 1] : 0;
+  const sessions = ago.slice(0, since).reverse().map(a => back[a - 1]);     // since the break, oldest first
+  const hardSince = sessions.slice(easyN).filter(isHard).length;
+  const stage = since < easyN && firstBack <= easyWindow ? 'easy' : hardSince < hardN && firstBack <= reducedWindow ? 'reduced' : null;
+  const from = since ? ago[since - 1] : 0;
+  const gap = back.slice(from, from + brk - 1);
+  const illDays = gap.filter(d => d.c.unwell).length;
+  const illWord = gap.some(d => /injur/.test((d.text || '').toLowerCase())) ? 'ill or injured' : 'ill';
+  return { brk, since, easyN, hardN, stage, illDays, illWord, none, sparse, lastAgo: ago[0] };
+}
+
+// True when each of the three calendar weeks before the target's week was a full training week.
+function threeFullWeeks(get, target, isHardDay) {
+  const mon = addDays(target, -((fromIso(target).getDay() + 6) % 7));
+  const week = w => Array.from({ length: 7 }, (_, i) => get(addDays(mon, -7 * w + i)));
+  const soFar = Array.from({ length: diffDays(target, mon) }, (_, i) => get(addDays(mon, i)));
+  return { due: [1, 2, 3].every(w => week(w).filter(isHardDay).length >= 2), hardThisWeek: soFar.filter(isHardDay).length };
+}
+
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+/* ---------- Next running session ---------- */
+function suggest(days) {
+  const { today, target, get, back } = lookBack(days, 60);
+  const last7 = back.slice(0, 7), last42 = back.slice(0, 42);
+  const isRun = d => d.c.tags.includes('run');
+  const runs7 = last7.filter(isRun);
   const kinds7 = runs7.map(d => d.c.kind);
   const count42 = k => last42.filter(d => d.c.kind === k).length;
-  const lastRun = last42.find(d => d.c.tags.includes('run'));
-  const yesterday = get(addDays(target, -1));
+  const yesterday = back[0];
   const p = paces(settings.fiveK);
   const when = target === today ? 'Today' : 'Tomorrow';
-  const S = (title, detail, why, log) => ({ when, target, title, detail, why, log });
+  const S = (title, detail, why, log) => ({ when, target, title, detail, why, log, hard: !!log.kind && log.kind !== 'easy' });
+  const easyLog = { activity: 'run', kind: 'easy' }, restLog = { activity: 'rest' };
+  const byEffort = 'Go by effort, not pace: it should feel properly conversational, and may feel harder than usual.';
 
-  if (yesterday.c.tags.includes('sick'))
-    return S('Rest', 'Nothing structured. A walk is fine if you feel up to it.', 'You were ill yesterday.', { activity: 'rest' });
-  if (last7.slice(0, 3).some(d => d.c.tags.includes('sick')))
-    return S('Easy 20–30 min', `Very easy, ${p.easy}. Stop if it feels wrong.`, 'Coming back from being ill in the last few days.', { activity: 'run', kind: 'easy' });
-  if (!lastRun || diffDays(target, lastRun.date) >= 10)
-    return S('Easy 30 min', `Conversational pace, ${p.easy}, then 4 × 20 s relaxed strides.`, lastRun ? `Last run was ${diffDays(target, lastRun.date)} days ago, so rebuild before any hard sessions.` : 'No runs in the last six weeks, so start easy.', { activity: 'run', kind: 'easy' });
+  const ill = illness(back);
+  const hardLegs = d => d.c.football || (isRun(d) && d.c.kind !== 'easy');
+  const lay = layoff(back, d => isRun(d) || d.c.football, hardLegs, [[28, 5, 3, 21, 35], [14, 3, 2, 14, 28], [10, 2, 0, 10, 10]]);
+  const ranYesterday = isRun(yesterday) || yesterday.c.football;
+  const rec = threeFullWeeks(get, target, hardLegs);
+
+  if (ill.ago === 1)
+    return S('Rest', 'No running with a fever, aches or anything on the chest. If it\'s only a head cold and you feel up to it, 20 min very easy is fine.', `You were ${ill.word} yesterday.`, restLog);
   if (runs7.length >= settings.runsPerWeek)
-    return S('No run today', 'Climb, stretch or rest.', `You've already run ${runs7.length} times in the last 7 days.`, { activity: 'rest' });
+    return S('No run today', 'Climb, stretch or rest.', `You've already run ${runs7.length} times in the last 7 days.`, restLog);
+
+  // Coming back from a break: easy runs first, a day apart, then hard sessions a step down.
+  if (lay.stage === 'easy') {
+    const n = lay.since + 1, lastOne = n === lay.easyN;
+    const brkWhy = lay.since
+      ? `You're ${plural(lay.since, 'session')} into coming back from a ${lay.brk}-day break from running${lay.illDays ? ` (${lay.illDays} of those days ${lay.illWord})` : ''}.`
+      : lay.none ? `No runs logged in the last ${lay.brk} days.`
+      : lay.sparse ? `You've run once in the last ${lay.brk} days${lay.illDays ? `, with ${lay.illDays} of them ${lay.illWord}` : ''}.`
+      : `It's ${lay.brk} days since you last ran${lay.illDays ? `, with ${lay.illDays} of them ${lay.illWord}` : ''}.`;
+    if (ranYesterday)
+      return S('Rest day', 'A walk or some stretching is fine.', `${brkWhy} Take a day between runs until you're back in the routine.`, restLog);
+    const mins = ['20–25', '25–30', '30–35', '35–40', '40'][Math.min(n - 1 + (lay.easyN === 2 ? 1 : 0), 4)];
+    return S(`Ease-back run ${n} of ${lay.easyN}`,
+      `${mins} min easy on flat ground. ${byEffort}${lastOne ? ' Finish with 4 × 20 s relaxed strides.' : ''}`,
+      `${brkWhy} Easy running only for the first ${lay.easyN}, then hard sessions come back.${ill.gate ? ` They also wait until you've had ${ill.need} clear days after being ${ill.word}.` : ''}`, easyLog);
+  }
+  if (ill.gate) {
+    const illWhy = `You were ${ill.word} ${plural(ill.ago, 'day')} ago${ill.trained ? ' and trained through it' : ''}. Hard sessions wait until you've had ${ill.need} clear days.`;
+    if (ranYesterday) return S('Rest day', 'A walk or some stretching is fine.', `${illWhy} Until then, run every other day.`, restLog);
+    return S('Easy 20–30 min', `Very easy, around ${p.easy}. ${byEffort} Stop if it feels wrong.`, illWhy, easyLog);
+  }
   if (yesterday.c.legsHard)
-    return S('Easy 30–40 min', `${p.easy}, flat or gently rolling.`, 'Yesterday was hard on the legs, so keep today easy.', { activity: 'run', kind: 'easy' });
+    return S('Easy 30–40 min', `${p.easy}, flat or gently rolling.`, 'Yesterday was hard on the legs, so keep today easy.', easyLog);
+
+  // Step each session type up as you repeat it; step back when returning or in a recovery week.
+  const reduced = lay.stage === 'reduced', recovery = rec.due;
+  const step = (steps, k) => steps[Math.max(0, Math.min(count42(k), steps.length - 1) - (reduced || recovery ? 1 : 0))];
+  const note = reduced ? ' First hard sessions back, so this is a step down from where you left off.'
+    : recovery ? ' Recovery week: one hard session, a step down, and the rest easy.' : '';
+  if (recovery && rec.hardThisWeek >= 1)
+    return S('Easy 30–40 min', `${p.easy}.`, 'You\'ve had three full weeks in a row, so this is a recovery week. The hard session is done; the rest is easy.', easyLog);
 
   if (!kinds7.includes('threshold')) {
-    const steps = ['3 × 8 min', '3 × 10 min', '3 × 12 min', '2 × 15 min', '2 × 20 min'];
-    const reps = steps[Math.min(count42('threshold'), steps.length - 1)];
-    return S('Threshold', `15 min easy, ${reps} at ${p.threshold} with 2 min jog, 10 min easy.`, 'No threshold session in the last 7 days.', { activity: 'run', kind: 'threshold', note: reps });
+    const reps = step(['3 × 8 min', '3 × 10 min', '3 × 12 min', '2 × 15 min', '2 × 20 min'], 'threshold');
+    return S('Threshold', `15 min easy, ${reps} at ${p.threshold} with 2 min jog, 10 min easy.`, `No threshold session in the last 7 days.${note}`, { activity: 'run', kind: 'threshold', note: reps });
   }
   const football7 = last7.some(d => d.c.football);
   if (!kinds7.some(k => k === 'intervals' || k === 'hills' || k === 'race') && !football7) {
     const lastFast = last42.find(d => d.c.kind === 'intervals' || d.c.kind === 'hills');
     if (lastFast && lastFast.c.kind === 'intervals') {
-      const steps = ['8 × 60 s uphill', '8 × 90 s uphill', '10 × 90 s uphill'];
-      const reps = steps[Math.min(count42('hills'), steps.length - 1)];
-      return S('Hill reps', `15 min easy, ${reps} at hard effort, jog back down, 10 min easy.`, 'Alternating with intervals. Good for the fells too.', { activity: 'run', kind: 'hills', note: reps });
+      const reps = step(['8 × 60 s uphill', '8 × 90 s uphill', '10 × 90 s uphill'], 'hills');
+      return S('Hill reps', `15 min easy, ${reps} at hard effort, jog back down, 10 min easy.`, `Alternating with intervals. Good for the fells too.${note}`, { activity: 'run', kind: 'hills', note: reps });
     }
-    const steps = ['5 × 800 m', '5 × 1 km', '6 × 1 km', '4 × 1.5 km'];
-    const reps = steps[Math.min(count42('intervals'), steps.length - 1)];
-    return S('Intervals', `15 min easy, ${reps} at ${p.interval} with 2–3 min jog, 10 min easy.`, 'No fast session in the last 7 days.', { activity: 'run', kind: 'intervals', note: reps });
+    const reps = step(['5 × 800 m', '5 × 1 km', '6 × 1 km', '4 × 1.5 km'], 'intervals');
+    return S('Intervals', `15 min easy, ${reps} at ${p.interval} with 2–3 min jog, 10 min easy.`, `No fast session in the last 7 days.${note}`, { activity: 'run', kind: 'intervals', note: reps });
   }
   if (!kinds7.includes('long')) {
+    if (recovery) return S('Easy 45 min', `${p.easy}.`, 'Recovery week, so a shorter run replaces the long run.', easyLog);
     const lastLong = last42.find(d => d.c.kind === 'long' || d.c.kind === 'race');
-    let base = lastLong ? (lastLong.c.mins || (lastLong.c.km ? lastLong.c.km * p.easySec / 60 : 75)) : 65;
-    const mins = Math.round(Math.min(120, Math.max(75, base + 10)) / 5) * 5;
-    return S(`Long run ${mins} min`, `All easy, ${p.easy}. Off-road with some climbing is ideal.`, 'Quality sessions done this week; the long run is the missing piece.', { activity: 'run', kind: 'long' });
+    const base = lastLong ? (lastLong.c.mins || (lastLong.c.km ? lastLong.c.km * p.easySec / 60 : 75)) : 65;
+    const mins = reduced ? 60 : Math.round(Math.min(120, Math.max(75, base + 10)) / 5) * 5;
+    return S(`Long run ${mins} min`, `All easy, ${p.easy}. Off-road with some climbing is ideal.`, `Quality sessions done this week; the long run is the missing piece.${reduced ? ' Kept to an hour while you build back.' : ''}`, { activity: 'run', kind: 'long' });
   }
-  return S('Easy 40 min + strides', `${p.easy}, then 6 × 20 s relaxed strides.`, "Key sessions are done for this week, so this is volume.", { activity: 'run', kind: 'easy' });
+  return S('Easy 40 min + strides', `${p.easy}, then 6 × 20 s relaxed strides.`, 'Key sessions are done for this week, so this is volume.', easyLog);
 }
 
 /* ---------- Next climbing session ---------- */
+// Weekly targets per focus, in priority order: [session type, how many in the last 7 days].
+const CLIMB_PLANS = {
+  balanced: [['limit', 1], ['aeropow', 1], ['hangs', 1], ['aerocap', 1]],
+  strength: [['limit', 1], ['hangs', 1], ['ancap', 1], ['limit', 2]],
+  base: [['limit', 1], ['ancap', 1], ['hangs', 1], ['aerocap', 2], ['ancap', 2]],   // aero cap mostly rides on the end of other sessions
+  peak: [['aeropow', 1], ['limit', 1], ['anpow', 1], ['aeropow', 2]]
+};
+const CLIMB_NAMES = { limit: 'limit bouldering', hangs: 'fingerboard', ancap: 'anaerobic capacity', anpow: 'anaerobic power', aeropow: 'aerobic power', aerocap: 'aerobic capacity' };
+
 function suggestClimb(days) {
-  const today = todayIso();
-  const byDate = Object.fromEntries(days.map(d => [d.date, { ...d, c: classify(d.text) }]));
-  const target = byDate[today] && byDate[today].text ? addDays(today, 1) : today;
-  const get = s => byDate[s] || { date: s, text: '', c: classify('') };
-  const back = n => Array.from({ length: n }, (_, i) => get(addDays(target, -(i + 1))));
-  const last7 = back(7), last42 = back(42);
+  const { today, target, get, back } = lookBack(days, 60);
+  const last7 = back.slice(0, 7), last42 = back.slice(0, 42);
   const climbed = d => d.c.climb.length > 0;
-  const has7 = k => last7.some(d => d.c.climb.includes(k));
+  const count7 = k => last7.filter(d => d.c.climb.includes(k)).length;
   const count42 = k => last42.filter(d => d.c.climb.includes(k)).length;
-  const y = last7[0], y2 = last7[1];
+  const y = back[0], y2 = back[1];
   const when = target === today ? 'Today' : 'Tomorrow';
   const weekend = [0, 6].includes(fromIso(target).getDay());
-  const S = (title, detail, why, log, extra = {}) => ({ when, target, title, detail, why, log, ...extra });
-  const pickupsNote = has7('pickups') ? '' : ' Finish with pickups: work up to a heavy set of 6 each hand, then 3 more sets.';
+  const S = (title, detail, why, log, extra = {}) => ({ when, target, title, detail, why, log, hard: (CLIMB_LOAD[log.ckind] || 0) >= 3, ...extra });
+  const restLog = { activity: 'rest' };
+  const focus = CLIMB_PLANS[settings.focus] ? settings.focus : 'balanced';
+  const antagonists = '20 min of antagonist work: push-ups, shoulder press, wrist extensors';
+
+  const ill = illness(back);
+  const lay = layoff(back, d => onWall(d.c), d => climbLoad(d.c) >= 2, [[28, 3, 3, 21, 35], [14, 2, 2, 14, 28], [10, 1, 1, 10, 21]]);
+  const rec = threeFullWeeks(get, target, d => climbLoad(d.c) >= 3);
 
   if (last7.slice(0, 3).some(d => /injur|pulley|tweak|tendon|elbow|shoulder|wrist/.test((d.text || '').toLowerCase())))
-    return S('Rest the injury', 'No hard pulling. Gentle mobility only, and see a physio if a finger or elbow isn\'t improving.', 'An injury or niggle is logged in the last 3 days.', { activity: 'rest' });
-  if (y.c.tags.includes('sick'))
-    return S('Rest', 'Nothing structured today.', 'You were ill yesterday.', { activity: 'rest' });
+    return S('Rest the injury', 'No hard pulling. Gentle mobility only, and see a physio if a finger or elbow isn\'t improving.', 'An injury or niggle is logged in the last 3 days.', restLog);
+  if (ill.ago === 1)
+    return S('Rest', 'Nothing structured today.', `You were ${ill.word} yesterday.`, restLog);
 
   let streak = 0; for (const d of last7) { if (climbed(d)) streak++; else break; }
   if (streak >= 3)
-    return S('Rest day', 'Fingers recover between sessions, not during them.', `You've climbed ${streak} days in a row.`, { activity: 'rest' });
+    return S('Rest day', 'Fingers recover between sessions, not during them.', `You've climbed ${streak} days in a row.`, restLog);
   // Weekly target: count climbing days in the calendar week (Mon to Sun), like the sheet.
   const weekMon = addDays(target, -((fromIso(target).getDay() + 6) % 7));
   const daysThisWeek = last7.filter(d => d.date >= weekMon && climbed(d)).length;
   if (daysThisWeek >= settings.climbDays)
-    return S('No climbing today', 'Rest, or 20 min of antagonist work: push-ups, shoulder press, wrist extensors.', `You've already climbed ${daysThisWeek} days this week.`, { activity: 'rest' });
-  if (climbLoad(y.c) >= 3 || (climbLoad(y.c) >= 2 && climbLoad(y2.c) >= 3))
-    return S('Rest or antagonists', '20 min of push-ups, shoulder press and wrist extensors, or just rest.', 'Yesterday was hard on the fingers. Give them 48 hours before the next hard session.', { activity: 'rest' });
+    return S('No climbing today', `Rest, or ${antagonists}.`, `You've already climbed ${daysThisWeek} days this week.`, restLog);
+
+  // Coming back from a break: easy volume first, a day apart, before anything near your limit.
+  if (lay.stage === 'easy') {
+    const n = lay.since + 1;
+    const brkWhy = lay.since
+      ? `You're ${plural(lay.since, 'session')} into coming back from a ${lay.brk}-day break from climbing${lay.illDays ? ` (${lay.illDays} of those days ${lay.illWord})` : ''}.`
+      : lay.none ? `No climbing logged in the last ${lay.brk} days.`
+      : lay.sparse ? `You've been on the wall once in the last ${lay.brk} days${lay.illDays ? `, with ${lay.illDays} of them ${lay.illWord}` : ''}.`
+      : `It's ${lay.brk} days since you were last on the wall${lay.illDays ? `, with ${lay.illDays} of them ${lay.illWord}` : ''}.`;
+    if (climbed(y))
+      return S('Rest day', `Rest, or ${antagonists}.`, `${brkWhy} Take a day between sessions while you build back.`, restLog);
+    const steady = ['45–60 min. Warm up well, then build a pyramid up to about 2 grades below your max, with a few steeper problems. Nothing at your limit, and no fingerboard yet.', 'volume'];
+    const plan = [
+      ['40–45 min of easy mileage on big holds, vertical to gently overhanging, at least 3 grades below your max. No board, no fingerboard, and stop while you still feel fresh.', 'easy'],
+      steady,
+      ['About an hour. Pyramid up to 1–2 grades below your max, and try a few harder moves in isolation without full limit attempts. Finish with 3 × 10 s bodyweight hangs on a 20 mm edge.', 'volume']
+    ];
+    const [detail, ckind] = (lay.easyN === 1 ? [steady] : plan)[n - 1];
+    return S(`Ease-back session ${n} of ${lay.easyN}`, detail,
+      `${brkWhy} Steady climbing for the first ${plural(lay.easyN, 'session')}, then hard sessions come back at reduced volume.`, { activity: 'climb', ckind });
+  }
+
+  // High/low: a hard finger day is followed by a low day, so hard sessions sit 48 hours apart.
+  if (climbLoad(y.c) >= 3)
+    return S('Rest or antagonists', `${antagonists[0].toUpperCase() + antagonists.slice(1)}, or just rest.${focus === 'base' ? ' If you want to move, 20 min of very easy continuous climbing on big holds is fine.' : ''}`,
+      'Yesterday was hard on the fingers. Give them 48 hours before the next hard session.', restLog);
 
   // Recovery: finger fatigue from the last 7 days, regardless of week, fading 40% a day.
   const fatigue = last7.reduce((a, d, i) => a + climbLoad(d.c) * Math.pow(0.6, i), 0);
   const hardDays = last7.slice(0, 4).filter(d => climbLoad(d.c) >= 3).map(d => dayName(d.date));
   if (fatigue >= 3.3)
-    return S('Rest day', 'Rest, or 20 min of antagonist work: push-ups, shoulder press, wrist extensors.', `Your fingers are still carrying a block of hard sessions (${hardDays.reverse().join(', ')}).`, { activity: 'rest' });
+    return S('Rest day', `Rest, or ${antagonists}.`, `Your fingers are still carrying a block of hard sessions (${hardDays.reverse().join(', ')}).`, restLog);
 
-  const fresh = fatigue < 2;
+  const reduced = lay.stage === 'reduced', recovery = rec.due;
+  // Easy sessions are optional extras: not the day after climbing, and not if it would use up
+  // the last climbing day of the week while a key session is still to do.
+  const keyLeft = CLIMB_PLANS[focus].find(([k, n]) => count7(k) < n);
+  const easyDay = why => {
+    if (climbed(y)) return S('Rest day', `Rest, or ${antagonists}.`, `${why} You climbed yesterday, so take the day off.`, restLog);
+    if (keyLeft && !recovery && settings.climbDays - daysThisWeek <= 1)
+      return S('Rest day', `Rest, or ${antagonists}.`, `${why} Save your last climbing day this week for ${CLIMB_NAMES[keyLeft[0]]}.`, restLog);
+    return S('Easy climbing', '45–60 min of easy movement well below your limit. Good day for technique. Stop early if you feel flat.', why, { activity: 'climb', ckind: 'easy' });
+  };
+
+  if (ill.gate)
+    return easyDay(`You were ${ill.word} ${plural(ill.ago, 'day')} ago${ill.trained ? ' and trained through it' : ''}, so nothing hard until you've had ${ill.need} clear days.`);
+
+  // Fresh means 48 hours since a hard session and no more than one hard day in the last three.
+  // A race or a big ride yesterday also leaves you too flat for max-effort moves.
+  const bigDay = y.c.kind === 'race' || (y.c.tags.includes('cycle') && (y.c.km || 0) >= 80);
+  const hardIn3 = back.slice(0, 3).filter(d => climbLoad(d.c) >= 3).length;
+  const fresh = hardIn3 < 2 && !bigDay;
+  const maxLoad = climbLoad(y.c) >= 2 ? 1 : fresh ? 3 : 2;       // the day after a medium session, only easy aerobic work
+  const step = (steps, k) => steps[reduced ? 0 : Math.max(0, Math.min(Math.floor(count42(k) / 2), steps.length - 1) - (recovery ? 1 : 0))];
+  const addOn = reduced ? ' First hard sessions back: stop at about two-thirds of a normal session.'
+    : recovery ? ' Recovery week: keep it to about two-thirds of a normal session.'
+    : focus === 'base' && count7('aerocap') < 2 ? ' Finish with 15–20 min of easy continuous climbing (aero cap).'
+    : focus === 'peak' ? ' Warm down with 10 min of very easy climbing.'
+    : count7('pickups') ? '' : ' Finish with pickups: work up to a heavy set of 6 each hand, then 3 more sets.';
+  const whyFor = (k, n) => `${n > 1 ? `Second ${CLIMB_NAMES[k]} session of the week for this focus.` : `No ${CLIMB_NAMES[k]} session in the last 7 days.`}${reduced ? ` You're ${plural(lay.since, 'session')} into coming back from a ${lay.brk}-day break.` : ''}`;
+
+  const withAeroCap = addOn.includes('aero cap');
+  const noteFor = s => withAeroCap ? `${s} + aero cap 15 min` : s;
   const sessions = {
     outdoor: () => S('Redpoint day', 'Good warm-up, then 3–4 quality burns on the project with full rest. Stop when you start falling lower.', 'You\'re fresh and it\'s the weekend. Go if conditions are good.', { activity: 'climb', ckind: 'outdoor' }),
-    limit: () => {
-      const steps = ['5–6 hard problems', '6–8 hard problems', '8 hard attempts plus 2 linked hard moves'];
-      const s = steps[Math.min(Math.floor(count42('limit') / 2), steps.length - 1)];
-      return S('Limit bouldering', `On the Shed: thorough warm-up, then ${s} near your max, 3–4 min between attempts. Stop when quality drops.${pickupsNote}`, has7('limit') ? 'Next priority for your focus.' : 'No limit session in the last 7 days.', { activity: 'climb', ckind: 'limit', note: s });
+    limit: n => {
+      const s = step(['5–6 hard problems', '6–8 hard problems', '8 hard attempts plus 2 linked hard moves'], 'limit');
+      const lead = focus === 'peak' ? 'Keep it short and explosive, about 45 min. Thorough warm-up' : 'On the Shed: thorough warm-up';
+      return S('Limit bouldering', `${lead}, then ${s} near your max, 3–4 min between attempts. Stop when quality drops.${addOn}`, whyFor('limit', n), { activity: 'climb', ckind: 'limit', note: noteFor(s) });
     },
-    hangs: () => {
-      const steps = ['5 × 10 s', '6 × 10 s', '8 × 10 s'];
-      const s = steps[Math.min(Math.floor(count42('hangs') / 2), steps.length - 1)];
-      return S('Max hangs', `Warm up, then ${s} on 20 mm at a load you could just hold for 13 s, 3 min rest. Add 2–5% once every set feels solid.${pickupsNote}`, 'No fingerboard strength session in the last 7 days.', { activity: 'climb', ckind: 'hangs', note: s }, { fingerboard: true });
+    hangs: n => {
+      const s = step(['6 × 10 s', '7 × 10 s', '8 × 10 s'], 'hangs');
+      return S('Max hangs', `Warm up, then ${s} on 20 mm at a load you could just hold for 13 s, 3 min rest. Add 2–5% once every set feels solid.${addOn}`, whyFor('hangs', n), { activity: 'climb', ckind: 'hangs', note: noteFor(s) }, { fingerboard: true });
     },
-    pe: () => {
-      const steps = ['3 sets of 4×4', '4 sets of 4×4', '3 linked circuits of 25–30 moves, equal rest'];
-      const s = steps[Math.min(Math.floor(count42('pe') / 2), steps.length - 1)];
-      return S('Power endurance', `${s} on problems about 3 grades below your max, 4 min between sets. Should be pumpy but controlled.`, 'No power endurance session in the last 7 days.', { activity: 'climb', ckind: 'pe', note: s });
+    ancap: n => {
+      const s = step(['6 reps', '8 reps', '10 reps'], 'ancap');
+      return S('Long boulders (an cap)', `${s} of a 12–15 move problem (30–50 s of climbing), resting 2–3 min between reps. You should power out, not pump out, and fail on about 1 rep in 4. Progress by making the problem harder, not by cutting the rest.${addOn}`, whyFor('ancap', n), { activity: 'climb', ckind: 'ancap', note: noteFor(s) });
+    },
+    anpow: n => {
+      const s = step(['3 sets', '4 sets'], 'anpow');
+      return S('Short-rest boulders (an pow)', `${s}: 4 problems of 5–7 moves back to back, resting no longer than each one took, then 10 min off. Shorten the rests until you can do all 4 without stopping.${addOn}`, whyFor('anpow', n), { activity: 'climb', ckind: 'anpow', note: s });
+    },
+    aeropow: n => {
+      const s = step(['5 reps', '6 reps', '8 reps'], 'aeropow');
+      return S('Circuits (aero pow)', `${s} of a circuit of about 30 moves with no shake-outs, resting about as long as each rep took. It should be properly pumpy, failing on the last rep or two. If you power out before you pump, make it easier. 4×4s do the same job: 4 problems back to back, 1–3 min rest, 4 sets.`, whyFor('aeropow', n), { activity: 'climb', ckind: 'aeropow', note: s });
+    },
+    aerocap: n => {
+      const s = step(['3 × 10 min with 10 min rests', '4 × 10 min with 10 min rests', '2 × 20 min with 10 min rest'], 'aerocap');
+      return S('Aero cap', `${s} of continuous climbing on easy terrain, at a light pump you could hold all day. Never to failure.`, whyFor('aerocap', n), { activity: 'climb', ckind: 'aerocap', note: s });
     }
   };
-  const order = { strength: ['limit', 'hangs', 'pe'], balanced: ['limit', 'pe', 'hangs'], project: ['pe', 'limit', 'hangs'] }[settings.focus] || ['limit', 'pe', 'hangs'];
-  if (settings.focus === 'project' && weekend && fresh) return sessions.outdoor();
-  for (const k of order) if (!has7(k) && (fresh || k === 'pe')) return sessions[k]();
-  if (!fresh) return S('Easy climbing', '45–60 min of easy movement well below your limit. Good day for technique.', 'Fingers aren\'t fully fresh, so keep the intensity down.', { activity: 'climb', ckind: 'easy' });
-  return S('Volume session', '60–90 min of climbing well below your limit: lots of different problems or routes, focus on moving well.', 'Key sessions are done for this week, so this is mileage.', { activity: 'climb', ckind: 'easy' });
+  if (recovery && rec.hardThisWeek >= 1)
+    return easyDay('You\'ve had three full weeks in a row, so this is a recovery week. The hard session is done.');
+  if (focus === 'peak' && weekend && fresh && maxLoad === 3 && !reduced) return sessions.outdoor();
+  const skip = reduced ? ['hangs', 'anpow'] : [];           // no max-intensity finger work until you're back
+  for (const [k, n] of CLIMB_PLANS[focus])
+    if (count7(k) < n && !skip.includes(k) && CLIMB_LOAD[k] <= maxLoad && !y.c.climb.includes(k)) return sessions[k](n);
+  if (maxLoad < 3)
+    return easyDay(bigDay ? 'Yesterday was a big day out, so nothing hard today.' : climbLoad(y.c) >= 2 ? 'Yesterday\'s session was fairly hard, so nothing hard today.' : 'Two hard days in the last three, so nothing hard today.');
+  if (climbed(y)) return easyDay('Key sessions are done for this week.');
+  return S('Volume bouldering', '60–90 min: 15–20 problems 2–3 grades below your max, across different angles and styles. Focus on moving well.', 'Key sessions are done for this week, so this is mileage.', { activity: 'climb', ckind: 'volume' });
 }
 
 /* ---------- Data ---------- */
@@ -505,7 +688,7 @@ async function refresh() {
 }
 
 /* ---------- Render ---------- */
-const CLIMB_SHORT = { limit: 'limit', hangs: 'hangs', pickups: 'pickups', pe: 'PE', outdoor: 'outdoor', easy: 'easy climb' };
+const CLIMB_SHORT = { limit: 'limit', hangs: 'hangs', pickups: 'pickups', ancap: 'an cap', anpow: 'an pow', aeropow: 'aero pow', aerocap: 'aero cap', volume: 'volume', outdoor: 'outdoor', easy: 'easy climb' };
 function tagHtml(c) {
   return c.tags.flatMap(t => t === 'climb' ? c.climb.map(k => `<span class="tag t-climb">${CLIMB_SHORT[k]}</span>`)
     : [`<span class="tag t-${t}">${t === 'run' && c.kind && c.kind !== 'easy' ? c.kind : t}</span>`]).join('');
@@ -546,6 +729,8 @@ function render() {
   $('climbWhy').textContent = currentClimb.why;
   $('logClimb').textContent = currentClimb.log.activity === 'rest' ? 'Log rest day' : 'Log this session';
   $('fbLink').hidden = !currentClimb.fingerboard;
+  if (current.hard && currentClimb.hard && current.target === currentClimb.target)
+    $('nextWhy').textContent += ' Climbing hard the same day? Climb first while you\'re fresh, or move this run to tomorrow.';
 
   // Totals: last 12 months, with this week (Mon to today) underneath
   const mon = addDays(today, -((fromIso(today).getDay() + 6) % 7));
@@ -583,8 +768,8 @@ function render() {
 /* ---------- Log sheet ---------- */
 const ACTIVITIES = ['run', 'football', 'climb', 'cycle', 'weights', 'rest', 'sick', 'other'];
 const RUN_TYPES = ['easy', 'threshold', 'intervals', 'hills', 'long', 'race'];
-const CLIMB_TYPES = { limit: 'Limit / board', hangs: 'Fingerboard', pickups: 'Pickups', pe: 'Power endurance', outdoor: 'Outdoor / project', easy: 'Easy' };
-const CLIMB_TEXT = { limit: 'board limit session', hangs: 'fingerboard max hangs', pickups: 'pickups', pe: 'power endurance circuits', outdoor: 'outdoor redpoint', easy: 'easy climbing' };
+const CLIMB_TYPES = { limit: 'Limit / board', hangs: 'Fingerboard', pickups: 'Pickups', ancap: 'Long boulders', aeropow: 'Circuits / 4×4s', anpow: 'Short-rest boulders', aerocap: 'ARC / aero cap', volume: 'Volume', easy: 'Easy', outdoor: 'Outdoor / project' };
+const CLIMB_TEXT = { limit: 'board limit session', hangs: 'fingerboard max hangs', pickups: 'pickups', ancap: 'long boulders (an cap)', aeropow: 'aero power circuits', anpow: 'an power boulders', aerocap: 'aero cap (ARC)', volume: 'volume bouldering', easy: 'easy climbing', outdoor: 'outdoor redpoint' };
 const form = { activity: 'run', kind: 'easy', ckind: 'limit' };
 const $ = id => document.getElementById(id);
 
