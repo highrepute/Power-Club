@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Power Club">
 <meta name="theme-color" content="#F2F3EE" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1B1E1B" media="(prefers-color-scheme: dark)">
-<title>Power Club run</title>
+<title>Power Club</title>
 <link rel="manifest" href="manifest.json?v=2">
 <link rel="icon" href="icon-192.png?v=2">
 <link rel="apple-touch-icon" href="icon-192.png?v=2">
@@ -48,6 +48,31 @@ header h1 { font: 700 1.6rem/1 var(--display); margin: 0; letter-spacing: 0.01em
 .nudge { border-left: 3px solid var(--peat); padding: 0.2rem 0 0.2rem 0.8rem; margin-bottom: 1.4rem; }
 .nudge p { margin: 0 0 0.5rem; font-weight: 600; }
 .nudge.grade { border-left-color: var(--moss); }
+.nudge.review { border-left-color: var(--tarn); }
+.topnav { display: flex; gap: 0.1rem; }
+.next.liftcard h2 { color: var(--tarn); font-size: 2.1rem; }
+.next.liftcard .primary { background: var(--tarn); }
+.tag.t-weights { background: var(--tarn); } .tag.t-feel { background: none; color: var(--grit); border: 1px solid var(--line); }
+dialog.full { height: 92%; }
+.sheethead { display: flex; justify-content: space-between; align-items: baseline; }
+.sheethead h3 { margin: 0; }
+mark { background: color-mix(in srgb, var(--moss) 28%, transparent); color: inherit; border-radius: 2px; }
+h4 { font: 700 1.05rem/1.2 var(--display); margin: 1.2rem 0 0.3rem; }
+.weekhead { color: var(--grit); font-weight: 500; }
+.tier { margin-bottom: 1rem; }
+.goalitem { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; width: 100%; text-align: left; background: var(--raised);
+            border: 1px solid var(--line); border-radius: 10px; padding: 0.65rem 0.8rem; margin: 0.4rem 0; }
+.goalitem span { font-weight: 600; }
+.goalitem small { color: var(--grit); font-size: 0.82rem; white-space: nowrap; }
+.addgoal { margin-top: 0.2rem; }
+.alreadyactions { margin-top: 0.6rem; }
+.reviewsec p { margin: 0.2rem 0 0.4rem; font-size: 0.95rem; }
+.reviewsec ul { list-style: none; margin: 0; padding: 0; }
+.reviewsec li { padding: 0.15rem 0; font-size: 0.95rem; }
+.reviewsec li.miss { color: var(--grit); }
+.reviewsec li.ok::first-letter { color: var(--moss); font-weight: 700; }
+.linkish { background: none; border: 0; padding: 0; color: var(--heather); text-decoration: underline; }
+.feellegend { font-size: 0.78rem; color: var(--grit); margin: 0.3rem 0 0; }
 .next .goals { font-size: 0.9rem; margin: -0.4rem 0 1rem; position: relative; padding-top: 0.6rem; border-top: 1px solid var(--line); }
 .next .goals b { font-weight: 600; }
 .goalrow { display: grid; grid-template-columns: 1fr 6.5rem 4.5rem; gap: 0.5rem; align-items: center; margin-top: 0.45rem; }
@@ -77,10 +102,10 @@ header h1 { font: 700 1.6rem/1 var(--display); margin: 0; letter-spacing: 0.01em
 /* Week line */
 .statshead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.4rem; }
 .statshead span { font-size: 0.8rem; color: var(--grit); }
-.week { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.9rem 0.6rem; margin-bottom: 1.8rem; }
+.week { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.9rem 0.5rem; margin-bottom: 1.8rem; }
 .week div { border-top: 2px solid var(--line); padding-top: 0.35rem; }
 .week b { display: block; font: 700 1.5rem/1.1 var(--display); }
-.week span { display: block; font-size: 0.85rem; }
+.week span { display: block; font-size: 0.8rem; line-height: 1.25; }
 .week small { display: block; font-size: 0.75rem; color: var(--grit); }
 
 /* Recent */
@@ -125,14 +150,19 @@ textarea { min-height: 4.5rem; resize: vertical; }
 <body>
 <main>
   <header>
-    <h1>Power Club run</h1>
-    <button class="iconbtn" id="openSettings" aria-label="Settings">Settings</button>
+    <h1>Power Club</h1>
+    <nav class="topnav"><button class="iconbtn" id="openGoals">Goals</button><button class="iconbtn" id="openHistory">History</button><button class="iconbtn" id="openSettings">Settings</button></nav>
   </header>
   <p class="status" id="status" role="status"></p>
 
-  <section class="nudge grade" id="gradeNudge" hidden>
-    <p id="gradeNudgeText"></p>
-    <div class="chips"><button class="chip" id="gradeYes">Update</button><button class="chip" id="gradeNo">Not now</button></div>
+  <section class="nudge review" id="reviewNudge" hidden>
+    <p>New week. Take two minutes to look back at the last one?</p>
+    <div class="chips"><button class="chip" id="startReview">Weekly review</button></div>
+  </section>
+
+  <section class="nudge grade" id="benchNudge" hidden>
+    <p id="benchNudgeText"></p>
+    <div class="chips"><button class="chip" id="benchYes">Update</button><button class="chip" id="benchNo">Not now</button></div>
   </section>
 
   <section class="nudge" id="nudge" hidden>
@@ -174,6 +204,14 @@ textarea { min-height: 4.5rem; resize: vertical; }
     </div>
   </section>
 
+  <section class="next liftcard" id="nextLift" aria-live="polite" hidden>
+    <p class="when" id="liftWhen">Weights</p>
+    <h2 id="liftTitle"></h2>
+    <p class="detail" id="liftDetail"></p>
+    <p class="why" id="liftWhy"></p>
+    <div class="cardactions"><button class="primary" id="logLift">Log this session</button></div>
+  </section>
+
   <div class="statshead"><h3>Last 12 months</h3><span>this week underneath</span></div>
   <section class="week" id="week" aria-label="Totals for the last 12 months and this week"></section>
 
@@ -185,39 +223,113 @@ textarea { min-height: 4.5rem; resize: vertical; }
 
 <dialog id="logDialog">
   <form class="sheet" method="dialog" id="logForm">
-    <h3>Log a session</h3>
+    <h3 id="logHeading">Log a session</h3>
     <label for="logDate">Day</label>
     <input type="date" id="logDate" required>
-    <div class="already" id="already" hidden></div>
+    <div class="already" id="already" hidden>
+      <div id="alreadyText"></div>
+      <div class="chips alreadyactions"><button type="button" class="chip" id="editDay">Edit this day</button><button type="button" class="chip" id="clearDay">Clear this day</button></div>
+    </div>
 
-    <label>Activity</label>
-    <div class="chips" id="activityChips"></div>
+    <div id="composer">
+      <label>Activity</label>
+      <div class="chips" id="activityChips"></div>
 
-    <div id="runFields">
-      <label>Run type</label>
-      <div class="chips" id="runTypeChips"></div>
-      <div class="pair">
-        <div><label for="logKm">Distance (km)</label><input id="logKm" inputmode="decimal" placeholder="7"></div>
-        <div><label for="logTime">Time (min or h:mm)</label><input id="logTime" inputmode="decimal" placeholder="35"></div>
+      <div id="runFields">
+        <label>Run type</label>
+        <div class="chips" id="runTypeChips"></div>
+        <div class="pair">
+          <div><label for="logKm">Distance (km)</label><input id="logKm" inputmode="decimal" placeholder="7"></div>
+          <div><label for="logTime">Time (min or h:mm)</label><input id="logTime" inputmode="decimal" placeholder="35"></div>
+        </div>
       </div>
-    </div>
-    <div id="climbFields" hidden>
-      <label>Climbing session</label>
-      <div class="chips" id="climbTypeChips"></div>
-    </div>
-    <div id="kmOnly" hidden>
-      <label for="logKm2">Distance (km)</label><input id="logKm2" inputmode="decimal">
+      <div id="climbFields" hidden>
+        <label>Climbing session</label>
+        <div class="chips" id="climbTypeChips"></div>
+      </div>
+      <div id="liftFields" hidden>
+        <label>Weights session</label>
+        <div class="chips" id="liftTypeChips"></div>
+      </div>
+      <div id="kmOnly" hidden>
+        <label for="logKm2">Distance (km)</label><input id="logKm2" inputmode="decimal">
+      </div>
+
+      <label for="logNote">Notes</label>
+      <textarea id="logNote" placeholder="How did it go?"></textarea>
+      <div id="feelFields">
+        <label>How did you feel? (optional)</label>
+        <div class="chips" id="feelChips"></div>
+        <p class="feellegend">1 wrecked · 3 normal · 5 great. A 1 or 2 keeps your next session easy.</p>
+      </div>
+      <p class="preview" id="preview"></p>
     </div>
 
-    <label for="logNote">Notes</label>
-    <textarea id="logNote" placeholder="How did it feel?"></textarea>
-    <p class="preview" id="preview"></p>
+    <div id="editor" hidden>
+      <label for="editText">Everything logged for this day</label>
+      <textarea id="editText" rows="6"></textarea>
+      <p class="feellegend">Saving replaces the whole day in the sheet. Leave it empty to clear the day.</p>
+    </div>
 
     <div class="actions">
       <button type="button" class="secondary" id="cancelLog">Cancel</button>
-      <button type="submit" class="primary" id="saveLog">Save to sheet</button>
+      <button type="submit" class="primary" id="saveLog">Save</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="historyDialog" class="full">
+  <div class="sheet">
+    <div class="sheethead"><h3>History</h3><button type="button" class="iconbtn" id="closeHistory">Close</button></div>
+    <label for="hSearch">Search</label>
+    <input id="hSearch" type="search" placeholder="e.g. Windy Ledge, threshold, Stanage">
+    <p class="settingsnote" id="hCount"></p>
+    <div id="hList"></div>
+    <div class="actions"><button type="button" class="secondary" id="hMore" hidden>Show older</button></div>
+  </div>
+</dialog>
+
+<dialog id="goalsDialog" class="full">
+  <div class="sheet">
+    <div class="sheethead"><h3>Goals</h3><button type="button" class="iconbtn" id="closeGoals">Close</button></div>
+    <p class="settingsnote">Tap a goal to edit it, move it to another term, see every session on it, or mark it sent.</p>
+    <div id="goalLists"></div>
+  </div>
+</dialog>
+
+<dialog id="goalDialog">
+  <form class="sheet" method="dialog" id="goalForm">
+    <h3 id="goalHeading">Goal</h3>
+    <label for="gName">Name</label>
+    <input id="gName" placeholder="e.g. Windy Ledge" autocomplete="off">
+    <div class="pair">
+      <div><label for="gType">Type</label><select id="gType"><option value="boulder">Boulder</option><option value="route">Route</option></select></div>
+      <div><label for="gGrade">Grade</label><input id="gGrade" placeholder="7C+ or 8b+" autocomplete="off"></div>
+    </div>
+    <label for="gTier">Term</label>
+    <select id="gTier"><option value="short">Short-term</option><option value="medium">Medium-term</option><option value="long">Long-term</option></select>
+    <p class="preview" id="gError"></p>
+    <div class="actions">
+      <button type="button" class="secondary" id="cancelGoal">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+    <div class="actions" id="goalExtra">
+      <button type="button" class="secondary" id="goalSent">Sent it!</button>
+      <button type="button" class="secondary" id="goalRemove">Remove</button>
+    </div>
+    <div id="goalLog"></div>
+  </form>
+</dialog>
+
+<dialog id="reviewDialog" class="full">
+  <div class="sheet">
+    <div class="sheethead"><h3 id="reviewHeading">Last week</h3></div>
+    <div id="reviewBody"></div>
+    <div class="actions">
+      <button type="button" class="secondary" id="reviewGoals">Edit goals</button>
+      <button type="button" class="primary" id="reviewDone">Done</button>
+    </div>
+  </div>
 </dialog>
 
 <dialog id="settingsDialog">
@@ -243,9 +355,9 @@ textarea { min-height: 4.5rem; resize: vertical; }
       <div><label for="sRoute">Max route grade</label><input id="sRoute" placeholder="7c+" autocapitalize="none"></div>
     </div>
     <p class="settingsnote">What you'd expect to climb in a session now, not your all-time best. Sessions use these the way running uses your 5k time.</p>
-    <label>Goals from the sheet</label>
-    <div id="sGoals"></div>
-    <p class="settingsnote">Goals that are just a grade, like 8B or 8c, are read as a boulder (capital letter) or a route.</p>
+    <label for="sLifts">Weights sessions per week</label>
+    <select id="sLifts"><option value="0">None (hide the weights card)</option><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select>
+    <p class="settingsnote">Everything except the link and token is saved in the sheet, so it carries over to a new phone.</p>
     <div class="actions">
       <button type="button" class="secondary" id="cancelSettings">Cancel</button>
       <button type="submit" class="primary">Save settings</button>
@@ -259,8 +371,10 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('pc.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('pc.' + k, JSON.stringify(v)); } catch {} }
 };
+const $ = id => document.getElementById(id);
 const settings = Object.assign({ url: '', token: '', fiveK: '22:30', runsPerWeek: 4, climbDays: 4, focus: 'auto',
-  boulderMax: '7C', routeMax: '7c+', goalTags: {} }, store.get('settings', {}));
+  boulderMax: '7C', routeMax: '7c+', weightsPerWeek: 2, reviewedWeek: '', dismissed: store.get('gradeDismissed', []), goalTags: {} },
+  store.get('settings', {}));
 if (!settings.goalsVersion) { settings.focus = 'auto'; settings.goalsVersion = 1; store.set('settings', settings); }   // goals now steer the focus
 if (settings.focus === 'project') settings.focus = 'base';   // "Route project" became the two route phases
 
@@ -274,6 +388,9 @@ const dayName = s => fromIso(s).toLocaleDateString('en-GB', { weekday: 'short' }
 const dayNum = s => fromIso(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 /* ---------- Reading the free-text log ---------- */
+// What the log form writes for each session type; the reader trusts these over guessing from notes.
+const CLIMB_TEXT = { limit: 'board limit session', hangs: 'fingerboard max hangs', pickups: 'pickups', ancap: 'long boulders (an cap)', aeropow: 'aero power circuits', anpow: 'an power boulders', aerocap: 'aero cap (ARC)', volume: 'volume bouldering', easy: 'easy climbing', outdoor: 'outdoor redpoint' };
+const LIFT_TEXT = { full: 'weights full body', upper: 'weights upper body', lower: 'weights legs' };
 function classifySeg(t) {
   const out = { tags: [], km: null, mins: null, kind: null, legsHard: false, football: false, climb: [], unwell: false };
   const tag = x => { if (!out.tags.includes(x)) out.tags.push(x); };
@@ -304,7 +421,11 @@ function classifySeg(t) {
   out.climb = climbKinds(t, run);
   if (out.climb.length) tag('climb');
   if (/football|five.?a.?side|5.?a.?side|futsal/.test(t)) { tag('football'); out.football = true; out.legsHard = true; }
-  if (/squash|hike|weights|deadlift|squat/.test(t)) tag('other');
+  if (/\bweights?\b|deadlift|squat|bench press|kettlebell|strength (session|work|training)/.test(t)) {
+    tag('weights');
+    if (/full body|\blegs?\b|lower|deadlift|squat|lunge/.test(t)) out.legsHard = true;
+  }
+  if (/squash|hike/.test(t)) tag('other');
   if (/squash/.test(t)) out.legsHard = true;
   return out;
 }
@@ -343,7 +464,7 @@ const onWall = c => c.climb.some(k => k !== 'hangs' && k !== 'pickups');
 /* Split multi-activity days ("cycle 24 km\nAlso ran 5 km") and merge, keeping run details from the run part. */
 function classify(text) {
   const t = (text || '').toLowerCase();
-  const out = { tags: [], km: null, mins: null, kind: null, legsHard: false, football: false, climb: [], unwell: false };
+  const out = { tags: [], km: null, mins: null, kind: null, legsHard: false, football: false, climb: [], unwell: false, feel: null, tired: false };
   if (!t.trim()) return out;
   const segs = t.split(/\n+|\balso\b/).map(s => s.trim()).filter(Boolean).map(classifySeg);
   const rank = ['easy', 'long', 'hills', 'intervals', 'threshold', 'race'];
@@ -359,6 +480,10 @@ function classify(text) {
   });
   if (!out.tags.includes('run')) { const c = segs.find(s => s.km != null); if (c) out.km = c.km; }
   if (!out.tags.length) out.tags.push('other');
+  const fm = t.match(/\bfeel(?:ing)?\s*([1-5])\s*\/\s*5/);
+  out.feel = fm ? +fm[1] : null;
+  out.tired = /\b(tired|knackered|exhausted|wrecked|drained|shattered|sluggish|lethargic|heavy legs|no energy|felt (flat|weak|rubbish|awful|terrible))\b/.test(t)
+    && !/\bnot (that |too |very |at all )?tired\b/.test(t);
   return out;
 }
 
@@ -435,6 +560,17 @@ function threeFullWeeks(get, target, isHardDay) {
 
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
+// The most recent logged day in the last two: a feel of 1-2 (or 3 with "tired" in the notes),
+// or tiredness words with no rating, means nothing hard next. A 4 or 5 overrides the words.
+function lowFeel(back) {
+  const d = back.slice(0, 2).find(x => x.text);
+  if (!d) return null;
+  const c = d.c, low = c.feel ? c.feel <= 2 || (c.feel === 3 && c.tired) : c.tired;
+  if (!low) return null;
+  const when = d === back[0] ? 'yesterday' : `on ${dayName(d.date)}`;
+  return { date: d.date, why: c.feel ? `You rated ${when}'s session ${c.feel}/5.` : `You noted feeling tired ${when}.` };
+}
+
 /* ---------- Next running session ---------- */
 function suggest(days) {
   const { today, target, get, back } = lookBack(days, 60);
@@ -481,6 +617,9 @@ function suggest(days) {
     if (ranYesterday) return S('Rest day', 'A walk or some stretching is fine.', `${illWhy} Until then, run every other day.`, restLog);
     return S('Easy 20–30 min', `Very easy, around ${p.easy}. ${byEffort} Stop if it feels wrong.`, illWhy, easyLog);
   }
+  const low = lowFeel(back);
+  if (low)
+    return S('Easy 30 min', `${p.easy}, or rest if you'd rather.`, `${low.why} Nothing hard until you feel better.`, easyLog);
   if (yesterday.c.legsHard)
     return S('Easy 30–40 min', `${p.easy}, flat or gently rolling.`, 'Yesterday was hard on the legs, so keep today easy.', easyLog);
 
@@ -537,26 +676,30 @@ const bSpan = (lo, hi) => gradeSpan('boulder', lo, hi), rSpan = (lo, hi) => grad
 const paren = s => s ? ` (${s})` : '';
 const aGrade = g => (/^8/.test(g) ? 'an ' : 'a ') + g;
 
-// Your goals, as tagged in Settings. These are the defaults you gave; Settings overrides them.
+// Goals are kept in the sheet as "Name (grade)": a capital letter is a Font boulder grade, lowercase a French route grade.
+// These older defaults only fill in grades for goals written before that, and get written into the sheet once.
 const GOAL_DEFAULTS = {
   'windy ledge': { type: 'boulder', grade: '7C+' }, 'superstition': { type: 'boulder', grade: '8A' },
   'dancing fish': { type: 'boulder', grade: '8A' }, 'superman': { type: 'boulder', grade: '8B' },
   'rivelin la vida loca': { type: 'boulder', grade: '7C+' }, 'mecca': { type: 'route', grade: '8b+' }
 };
-// Used until the sheet sends its goals (needs the updated Code.gs).
-const GOALS_FALLBACK = { short: ['Windy Ledge', 'Superstition'], medium: ['Dancing Fish', 'Superman', 'Rivelin la Vida Loca'], long: ['Mecca', 'Superman', '8c', '8B'] };
+// Used until the sheet sends its goals.
+const GOALS_FALLBACK = { short: ['Windy Ledge (7C+)', 'Superstition (8A)'], medium: ['Dancing Fish (8A)', 'Superman (8B)', 'Rivelin la Vida Loca (7C+)'], long: ['Mecca (8b+)', 'Superman (8B)', '8c', '8B'] };
 let goals = store.get('goals', null) || GOALS_FALLBACK;
 const splitGoals = s => String(s || '').split(/\n|,/).map(x => x.replace(/^[\s*•\-]+/, '').trim()).filter(Boolean);
 const TIER_NAMES = { short: 'short-term', medium: 'medium-term', long: 'long-term' };
 
-function goalInfo(name) {
-  const key = name.toLowerCase();
-  const t = settings.goalTags[key] || GOAL_DEFAULTS[key];
-  if (t && t.type) return { name, type: t.type, grade: t.grade ? normGrade(t.grade, t.type) : null, generic: false };
-  const m = name.match(/^([5-9])([abcABC])(\+?)$/);
-  if (m) { const type = /[ABC]/.test(m[2]) ? 'boulder' : 'route'; return { name, type, grade: normGrade(name, type), generic: true }; }
-  return { name, type: null, grade: null, generic: false };
+function goalInfo(raw) {
+  const s = String(raw).trim();
+  let m = s.match(/^(.*?)\s*\(\s*([5-9][abcABC]\+?)\s*\)$/);
+  if (m) { const type = /[ABC]/.test(m[2]) ? 'boulder' : 'route'; return { raw: s, name: m[1].trim(), type, grade: normGrade(m[2], type), generic: false }; }
+  m = s.match(/^([5-9])([abcABC])(\+?)$/);
+  if (m) { const type = /[ABC]/.test(m[2]) ? 'boulder' : 'route'; return { raw: s, name: s, type, grade: normGrade(s, type), generic: true }; }
+  const key = s.toLowerCase(), t = (settings.goalTags || {})[key] || GOAL_DEFAULTS[key];
+  if (t && t.type && t.grade) return { raw: s, name: s, type: t.type, grade: normGrade(t.grade, t.type), generic: false, legacy: true };
+  return { raw: s, name: s, type: null, grade: null, generic: false };
 }
+const goalText = g => g.grade && !g.generic ? `${g.name} (${g.grade})` : g.name;
 // How far a goal is above your current max, in steps (7C to 7C+ is 1).
 function goalGap(g) {
   const a = gradeIndex(g.grade, g.type), b = gradeIndex(maxFor(g.type), g.type);
@@ -656,7 +799,7 @@ function suggestClimb(days) {
 
   // Recovery: finger fatigue from the last 7 days, regardless of week, fading 40% a day.
   const fatigue = last7.reduce((a, d, i) => a + climbLoad(d.c) * Math.pow(0.6, i), 0);
-  const hardDays = last7.slice(0, 4).filter(d => climbLoad(d.c) >= 3).map(d => dayName(d.date));
+  const hardDays = last7.slice(0, 4).filter(d => climbLoad(d.c) >= 2).map(d => dayName(d.date));
   if (fatigue >= 3.3)
     return S('Rest day', `Rest, or ${antagonists}.`, `Your fingers are still carrying a block of hard sessions (${hardDays.reverse().join(', ')}).`, restLog);
 
@@ -679,7 +822,9 @@ function suggestClimb(days) {
   const bigDay = y.c.kind === 'race' || (y.c.tags.includes('cycle') && (y.c.km || 0) >= 80);
   const hardIn3 = back.slice(0, 3).filter(d => climbLoad(d.c) >= 3).length;
   const fresh = hardIn3 < 2 && !bigDay;
-  const maxLoad = climbLoad(y.c) >= 2 ? 1 : fresh ? 3 : 2;       // the day after a medium session, only easy aerobic work
+  const low = lowFeel(back);
+  let maxLoad = climbLoad(y.c) >= 2 ? 1 : fresh ? 3 : 2;         // the day after a medium session, only easy aerobic work
+  if (low) maxLoad = 1;
   const step = (steps, k) => steps[reduced ? 0 : Math.max(0, Math.min(Math.floor(count42(k) / 2), steps.length - 1) - (recovery ? 1 : 0))];
   const addOn = reduced ? ' First hard sessions back: stop at about two-thirds of a normal session.'
     : recovery ? ' Recovery week: keep it to about two-thirds of a normal session.'
@@ -727,19 +872,50 @@ function suggestClimb(days) {
   for (const [k, n] of CLIMB_PLANS[focus])
     if (count7(k) < n && !skip.includes(k) && CLIMB_LOAD[k] <= maxLoad && !y.c.climb.includes(k)) return sessions[k](n);
   if (maxLoad < 3)
-    return easyDay(bigDay ? 'Yesterday was a big day out, so nothing hard today.' : climbLoad(y.c) >= 2 ? 'Yesterday\'s session was fairly hard, so nothing hard today.' : 'Two hard days in the last three, so nothing hard today.');
+    return easyDay(low ? `${low.why} Nothing hard until you feel better.` : bigDay ? 'Yesterday was a big day out, so nothing hard today.' : climbLoad(y.c) >= 2 ? 'Yesterday\'s session was fairly hard, so nothing hard today.' : 'Two hard days in the last three, so nothing hard today.');
   if (climbed(y)) return easyDay('Key sessions are done for this week.');
   return S('Volume bouldering', `60–90 min: 15–20 problems 2–3 grades below your max${paren(bSpan(-5, -3))}, across different angles and styles. Focus on moving well.`, 'Key sessions are done for this week, so this is mileage.', { activity: 'climb', ckind: 'volume' });
 }
 
-/* ---------- Data ---------- */
+/* ---------- Weights ---------- */
+// Fitted around the other two: after climbing on a hard climbing day (keep hard days hard),
+// on finger rest days otherwise, and upper body only when the legs are busy.
+function suggestLift(days, run, climb) {
+  const { today, target, back } = lookBack(days, 14);
+  const when = target === today ? 'Today' : 'Tomorrow';
+  const S = (title, detail, why, log) => ({ when, target, title, detail, why, log });
+  const restLog = { activity: 'rest' };
+  const lifted = d => d.c.tags.includes('weights');
+  const n7 = back.slice(0, 7).filter(lifted).length, goal = settings.weightsPerWeek;
+  const ill = illness(back), low = lowFeel(back);
+  if (n7 >= goal) return S('No weights today', 'Done for the week.', `${plural(n7, 'session')} in the last 7 days, against your ${goal}.`, restLog);
+  if (lifted(back[0])) return S('No weights today', 'Leave at least a day between sessions.', 'You lifted yesterday.', restLog);
+  if (ill.ago === 1 || ill.gate) return S('No weights today', 'Strength work can wait until you\'re clear of being ill.', `You were ${ill.word} ${plural(ill.ago, 'day')} ago.`, restLog);
+  if (low) return S('No weights today', 'Rest is the better training today.', low.why, restLog);
+  if (run.target === target && run.title.startsWith('Long run')) return S('No weights today', 'Save your legs for the long run.', 'A long run is up next.', restLog);
+  const runHard = run.target === target && run.hard;
+  const legsBusy = runHard || back[0].c.legsHard;
+  const type = legsBusy ? 'upper' : 'full';
+  const detail = type === 'full'
+    ? 'About 45 min: squat or deadlift 3 × 5, overhead press 3 × 6–8, single-leg Romanian deadlift 3 × 8 each side, push-ups 3 × 10–15, hanging knee raises 3 × 10. Leave pulling to climbing.'
+    : 'About 30 min, no heavy legs: overhead press 3 × 6–8, dips or bench press 3 × 8, push-ups 3 × 10–15, reverse wrist curls 3 × 15, hanging knee raises 3 × 10.';
+  const fit = climb.target === target && climb.hard ? 'Do it after climbing, not before, and keep it short: hard days hard, easy days easy.'
+    : climb.log.activity === 'rest' ? 'Your fingers are resting today, so it fits well.' : 'Fits alongside today\'s climbing; climb first.';
+  const legs = !legsBusy ? '' : runHard ? ' Upper body only, as you\'re running hard today.' : ' Upper body only, as yesterday was hard on the legs.';
+  return S(type === 'full' ? 'Full body' : 'Upper body', detail, `${n7} of ${goal} this week. ${fit}${legs}`, { activity: 'weights', lkind: type });
+}
+
+/* ---------- Data: everything goes through a queue so it works offline ---------- */
 const DEMO = [
   ['2026-09-07','Cycle to work'],['2026-09-09','cycle to work. pickups 12 sets with 25kg'],['2026-09-11','cycle to work'],
   ['2026-09-12',"cycle to and from Jonny's wedding 24 km\n\nAlso ran 5 km"],['2026-09-14','pickups - 6 reps each side'],
   ['2026-09-16','pickups - 6 reps each side'],['2026-09-17','Football'],['2026-09-20','stanage struggle run 10k 55min'],
   ['2026-09-22','pickups. 25 kgs 6 reps'],['2026-09-25','cycle'],['2026-09-26','run 6 k. x3 4 min threshold']
 ];
+const HISTORY_DAYS = 1500;                 // how far back to load (about four years)
+const SYNC_KEYS = ['fiveK', 'runsPerWeek', 'climbDays', 'focus', 'boulderMax', 'routeMax', 'weightsPerWeek', 'reviewedWeek', 'dismissed'];
 let days = store.get('days', null);
+let queue = store.get('queue', []);        // changes not yet confirmed by the sheet, oldest first
 const demo = () => !settings.url;
 
 function demoDays() {
@@ -750,55 +926,140 @@ function demoDays() {
   return out.sort((a, b) => a.date < b.date ? -1 : 1);
 }
 
+// Every day from the start of the log (or a year ago, if later) to today, blanks included.
 function fillRange(list) {
   const map = Object.fromEntries(list.map(d => [d.date, d.text]));
+  const today = todayIso(), yearAgo = addDays(today, -365);
+  const first = list.length && list[0].date < yearAgo ? list[0].date : yearAgo;
   const out = [];
-  for (let i = 365; i >= 0; i--) { const d = addDays(todayIso(), -i); out.push({ date: d, text: map[d] || '' }); }
+  for (let d = first; d <= today; d = addDays(d, 1)) out.push({ date: d, text: map[d] || '' });
+  list.forEach(x => { if (x.date > today && x.text) out.push(x); });
   return out;
 }
 
 async function api(body) {
   const res = body
-    ? await fetch(settings.url, { method: 'POST', body: JSON.stringify({ token: settings.token, days: 366, ...body }) })
-    : await fetch(`${settings.url}?token=${encodeURIComponent(settings.token)}&days=366`);
+    ? await fetch(settings.url, { method: 'POST', body: JSON.stringify({ token: settings.token, days: HISTORY_DAYS, ...body }) })
+    : await fetch(`${settings.url}?token=${encodeURIComponent(settings.token)}&days=${HISTORY_DAYS}`);
   const data = await res.json();
   if (!data.ok) throw new Error(data.error || 'The sheet returned an error');
   return data;
 }
 
 function setStatus(msg, err) {
-  const el = document.getElementById('status');
+  const el = $('status');
   el.textContent = msg; el.classList.toggle('err', !!err);
 }
 
-function takeGoals(data) {
-  if (!data.goals) return;                          // older Code.gs: keep what we have
-  goals = { short: splitGoals(data.goals.short), medium: splitGoals(data.goals.medium), long: splitGoals(data.goals.long) };
-  store.set('goals', goals);
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+const cloneGoals = () => ({ short: [...(goals.short || [])], medium: [...(goals.medium || [])], long: [...(goals.long || [])] });
+
+// Makes a change on this phone straight away; the queue sends it to the sheet.
+function applyLocal(op) {
+  if (op.type === 'log') {
+    let d = days.find(x => x.date === op.date);
+    if (!d) { d = { date: op.date, text: '' }; days.push(d); days.sort((a, b) => a.date < b.date ? -1 : 1); }
+    d.text = op.mode === 'replace' ? op.text : (d.text ? `${d.text}\n${op.text}` : op.text);
+  } else if (op.type === 'goals') {
+    goals = { short: [...op.goals.short], medium: [...op.goals.medium], long: [...op.goals.long] };
+  } else if (op.type === 'settings') {
+    Object.assign(settings, op.settings);
+  }
+}
+function saveLocal() { store.set('days', days); store.set('goals', goals); store.set('settings', settings); }
+
+function enqueue(op) {
+  op.id = newId();
+  if (!days) days = demo() ? demoDays() : fillRange([]);
+  applyLocal(op); saveLocal();
+  if (!demo()) { queue.push(op); store.set('queue', queue); }
+  render(); renderOpenDialogs();
+  if (demo()) setStatus('Saved in sample mode only. Add your script link in Settings to save to the sheet.');
+  else flush();
 }
 
-async function refresh() {
-  if (demo()) { days = demoDays(); setStatus('Showing sample entries. Add your script link in Settings to use your sheet.'); render(); return; }
+function saveSettings() {
+  const s = {}; SYNC_KEYS.forEach(k => { s[k] = settings[k]; });
+  store.set('settings', settings);
+  enqueue({ type: 'settings', settings: s });
+}
+
+const describeOp = op => !op ? 'a change' : op.type === 'log' ? `the entry for ${dayName(op.date)} ${dayNum(op.date)}` : op.type === 'goals' ? 'a goals change' : 'a settings change';
+
+// Takes the sheet's state, then re-applies anything still waiting to be sent.
+function takeData(data) {
+  days = fillRange(data.days || []);
+  if (data.goals) goals = { short: splitGoals(data.goals.short), medium: splitGoals(data.goals.medium), long: splitGoals(data.goals.long) };
+  let pushSettings = false;
+  if (data.settings) {
+    if (Object.keys(data.settings).length) SYNC_KEYS.forEach(k => { if (k in data.settings) settings[k] = data.settings[k]; });
+    else pushSettings = true;                           // first run with the new script: send this phone's settings up
+  }
+  queue.forEach(applyLocal);
+  saveLocal();
+  if (data.settings === undefined) return;            // older script: no goal or settings writes yet
+  // One-off: goals that got their grade from the old Settings screen get it written into the sheet.
+  const all = ['short', 'medium', 'long'];
+  if (all.some(k => goals[k].some(raw => goalInfo(raw).legacy))) {
+    const g = cloneGoals(); all.forEach(k => { g[k] = g[k].map(raw => goalText(goalInfo(raw))); });
+    setTimeout(() => { enqueue({ type: 'goals', goals: g }); setStatus('Added each goal\'s grade to the sheet.'); });
+  }
+  if (pushSettings) setTimeout(saveSettings);
+}
+
+let flushing = false, flushAgain = false;
+async function flush() {
+  if (demo()) {
+    if (!days) days = demoDays();
+    setStatus('Showing sample entries. Add your script link in Settings to use your sheet.');
+    render(); return;
+  }
+  if (flushing) { flushAgain = true; return; }
+  flushing = true;
   if (days) render();
-  setStatus('Updating from your sheet…');
+  setStatus(queue.length ? `Sending ${plural(queue.length, 'change')} to the sheet…` : 'Updating from your sheet…');
   try {
-    const data = await api();
-    days = fillRange(data.days); store.set('days', days); takeGoals(data);
-    setStatus(`Updated ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`);
-    render();
+    const ops = queue.slice();
+    const data = await api(ops.length ? { action: 'batch', ops } : null);
+    if (ops.length && !Array.isArray(data.done)) throw new Error('OLD_SCRIPT');
+    const done = new Set(data.done || []);
+    let failMsg = '';
+    if (data.failed) {                              // the sheet refused it: drop it so it can't block the rest
+      done.add(data.failed.id);
+      failMsg = `Couldn't save ${describeOp(ops.find(o => o.id === data.failed.id))}: ${data.failed.error}`;
+    }
+    queue = queue.filter(o => !done.has(o.id)); store.set('queue', queue);
+    takeData(data);
+    if (failMsg) { setStatus(failMsg, true); if (queue.length) flushAgain = true; }
+    else setStatus(`Updated ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`);
   } catch (e) {
-    setStatus(`Couldn't reach the sheet: ${e.message}. Check the link and token in Settings.`, true);
+    if (e.message === 'OLD_SCRIPT') setStatus(`${plural(queue.length, 'change')} saved on this phone. The Apps Script needs updating before they can reach the sheet.`, true);
+    else if (queue.length) setStatus(`No connection: ${plural(queue.length, 'change')} saved on this phone, to send when you're back online.`);
+    else setStatus(`Couldn't reach the sheet: ${e.message}. Check the link and token in Settings.`, true);
+  } finally {
+    flushing = false;
+    if (days) { render(); renderOpenDialogs(); }
+    if (flushAgain) { flushAgain = false; flush(); }
   }
 }
 
-/* ---------- Grade nudge ---------- */
-// Looks back 30 days for a logged send above your current max grade.
+/* ---------- Nudges: a send above your grade, or a faster 5k ---------- */
 const SENT = /\b(sent|send|ticked|topped( it)? out|flash(ed)?|onsight(ed)?|redpoint(ed)?|repeated|did it|got it)\b/i;
-function findGradeUp() {
-  const today = todayIso(), dismissed = store.get('gradeDismissed', []);
+const secsOf = t => { const [m, s] = String(t).split(':').map(Number); return m * 60 + (s || 0); };
+function findNudge() {
+  const today = todayIso(), dismissed = settings.dismissed || [];
   const recent = days.filter(d => d.text && d.date <= today && d.date > addDays(today, -30)).reverse();
   for (const d of recent) {
     const t = d.text;
+    // A faster 5k: a parkrun, or a 5k race or time trial, with a time
+    if (/parkrun|\b5\s?k\b[^\n]*\b(race|tt|time trial)\b|\b(race|tt|time trial)\b[^\n]*\b5\s?k\b/i.test(t)) {
+      for (const m of t.matchAll(/\b(\d{1,2}):(\d{2})\b(?!\s*(\/km|pace|min\/km))/g)) {
+        const secs = +m[1] * 60 + +m[2], key = `${d.date}:5k:${m[0]}`;
+        if (secs >= 840 && secs <= 2400 && secs < secsOf(settings.fiveK) && !dismissed.includes(key))
+          return { kind: '5k', time: m[0], date: d.date, key };
+      }
+    }
+    // A send above your max grade
     if (!SENT.test(t) || /\b(not|nearly|almost|close|tried|working)\b/i.test(t) && !/\b(sent|ticked)\b/i.test(t)) continue;
     const routey = /route|sport|redpoint|crag|\btor\b|onsight|\blead\b/i.test(t);
     const found = [];
@@ -810,48 +1071,67 @@ function findGradeUp() {
       if (g.grade && !g.generic && t.toLowerCase().includes(g.name.toLowerCase())) found.push({ type: g.type, grade: g.grade, what: `${g.name} (${g.grade})` });
     for (const f of found) {
       const key = `${d.date}:${f.type}:${f.grade}`;
-      if (gradeIndex(f.grade, f.type) > gradeIndex(maxFor(f.type), f.type) && !dismissed.includes(key)) return { ...f, date: d.date, key };
+      if (gradeIndex(f.grade, f.type) > gradeIndex(maxFor(f.type), f.type) && !dismissed.includes(key)) return { kind: 'grade', ...f, date: d.date, key };
     }
   }
   return null;
 }
-let gradeUp = null;
+let nudgeNow = null;
 
 /* ---------- Render ---------- */
 const CLIMB_SHORT = { limit: 'limit', hangs: 'hangs', pickups: 'pickups', ancap: 'an cap', anpow: 'an pow', aeropow: 'aero pow', aerocap: 'aero cap', volume: 'volume', outdoor: 'outdoor', easy: 'easy climb' };
 function tagHtml(c) {
-  return c.tags.flatMap(t => t === 'climb' ? c.climb.map(k => `<span class="tag t-climb">${CLIMB_SHORT[k]}</span>`)
-    : [`<span class="tag t-${t}">${t === 'run' && c.kind && c.kind !== 'easy' ? c.kind : t}</span>`]).join('');
+  const tags = c.tags.flatMap(t => t === 'climb' ? c.climb.map(k => `<span class="tag t-climb">${CLIMB_SHORT[k]}</span>`)
+    : [`<span class="tag t-${t}">${t === 'run' && c.kind && c.kind !== 'easy' ? c.kind : t}</span>`]);
+  if (c.feel) tags.push(`<span class="tag t-feel">feel ${c.feel}/5</span>`);
+  return tags.join('');
 }
-const esc = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
-let current = null, currentClimb = null;
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const weekMonday = d => addDays(d, -((fromIso(d).getDay() + 6) % 7));
+function dayRow(d, t, q) {
+  const c = classify(t);
+  let body = t ? esc(t) : 'Nothing logged';
+  if (q && t) body = body.replace(new RegExp(reEsc(esc(q)), 'gi'), m => `<mark>${m}</mark>`);
+  return `<li><button class="row" data-date="${d}">
+    <span class="day"><b>${dayName(d)}</b>${dayNum(d)}</span>
+    <span>${t && c.tags.length ? `<span class="tags">${tagHtml(c)}</span>` : ''}
+    <span class="entry ${t ? '' : 'empty'}">${body}</span></span></button></li>`;
+}
+let current = null, currentClimb = null, currentLift = null;
 
 function render() {
+  if (!days) return;
   const today = todayIso();
   const logged = days.filter(d => d.text && d.date <= today);
   const last = logged.length ? logged[logged.length - 1].date : null;
 
+  // Monday review, Monday to Wednesday until it's done
+  const mon = weekMonday(today);
+  $('reviewNudge').hidden = !(diffDays(today, mon) <= 2 && settings.reviewedWeek !== mon && logged.length);
+
   // Nudge: empty days since the last entry (up to yesterday), max 7
-  const nudge = document.getElementById('nudge');
   const gapDays = [];
   if (last) for (let d = addDays(last, 1); d < today && gapDays.length < 7; d = addDays(d, 1)) gapDays.push(d);
   const gap = last ? diffDays(today, last) : null;
   if (gapDays.length) {
-    nudge.hidden = false;
-    document.getElementById('nudgeText').textContent = gap > 7
+    $('nudge').hidden = false;
+    $('nudgeText').textContent = gap > 7
       ? `Nothing logged since ${dayName(last)} ${dayNum(last)}. Fill in what you remember.`
-      : `${gapDays.length} day${gapDays.length > 1 ? 's' : ''} not logged. Tap one to fill it in.`;
+      : `${plural(gapDays.length, 'day')} not logged. Tap one to fill it in.`;
     const recentGap = gap > 7 ? Array.from({ length: 7 }, (_, i) => addDays(today, -(7 - i))) : gapDays;
-    document.getElementById('nudgeDays').innerHTML = recentGap.map(d => `<button class="chip" data-date="${d}">${dayName(d)} ${dayNum(d)}</button>`).join('');
-  } else nudge.hidden = true;
+    $('nudgeDays').innerHTML = recentGap.map(d => `<button class="chip" data-date="${d}">${dayName(d)} ${dayNum(d)}</button>`).join('');
+  } else $('nudge').hidden = true;
 
-  // Next session
+  // Running
   current = suggest(days);
-  document.getElementById('nextWhen').textContent = `Running · ${current.when}, ${dayName(current.target)} ${dayNum(current.target)}`;
-  document.getElementById('nextTitle').textContent = current.title;
-  document.getElementById('nextDetail').textContent = current.detail;
-  document.getElementById('nextWhy').textContent = current.why;
-  document.getElementById('logNext').textContent = current.log.activity === 'rest' ? 'Log rest day' : 'Log this session';
+  $('nextWhen').textContent = `Running · ${current.when}, ${dayName(current.target)} ${dayNum(current.target)}`;
+  $('nextTitle').textContent = current.title;
+  $('nextDetail').textContent = current.detail;
+  $('nextWhy').textContent = current.why;
+  $('logNext').textContent = current.log.activity === 'rest' ? 'Log rest day' : 'Log this session';
+
+  // Climbing
   currentClimb = suggestClimb(days);
   $('climbWhen').textContent = `Climbing · ${currentClimb.when}, ${dayName(currentClimb.target)} ${dayNum(currentClimb.target)}`;
   $('climbTitle').textContent = currentClimb.title;
@@ -868,56 +1148,75 @@ function render() {
       + (ef.auto ? ` Training is set for ${focusName} to match.` : '');
     $('climbGoals').hidden = false;
   } else $('climbGoals').hidden = true;
-  gradeUp = findGradeUp();
-  $('gradeNudge').hidden = !gradeUp;
-  if (gradeUp) $('gradeNudgeText').textContent = `On ${dayName(gradeUp.date)} ${dayNum(gradeUp.date)} you logged ${gradeUp.what}. Raise your max ${gradeUp.type} grade from ${maxFor(gradeUp.type)} to ${gradeUp.grade}?`;
   if (current.hard && currentClimb.hard && current.target === currentClimb.target)
     $('nextWhy').textContent += ' Climbing hard the same day? Climb first while you\'re fresh, or move this run to tomorrow.';
 
+  // Weights
+  $('nextLift').hidden = !(settings.weightsPerWeek > 0);
+  if (settings.weightsPerWeek > 0) {
+    currentLift = suggestLift(days, current, currentClimb);
+    $('liftWhen').textContent = `Weights · ${currentLift.when}, ${dayName(currentLift.target)} ${dayNum(currentLift.target)}`;
+    $('liftTitle').textContent = currentLift.title;
+    $('liftDetail').textContent = currentLift.detail;
+    $('liftWhy').textContent = currentLift.why;
+    $('logLift').hidden = currentLift.log.activity === 'rest';
+  }
+
+  // Grade or 5k nudge
+  nudgeNow = findNudge();
+  $('benchNudge').hidden = !nudgeNow;
+  if (nudgeNow) $('benchNudgeText').textContent = nudgeNow.kind === '5k'
+    ? `On ${dayName(nudgeNow.date)} ${dayNum(nudgeNow.date)} you ran ${nudgeNow.time} for 5k. Update your 5k time from ${settings.fiveK} to ${nudgeNow.time}? Your training paces will speed up to match.`
+    : `On ${dayName(nudgeNow.date)} ${dayNum(nudgeNow.date)} you logged ${nudgeNow.what}. Raise your max ${nudgeNow.type} grade from ${maxFor(nudgeNow.type)} to ${nudgeNow.grade}?`;
+
   // Totals: last 12 months, with this week (Mon to today) underneath
-  const mon = addDays(today, -((fromIso(today).getDay() + 6) % 7));
   const yearAgo = addDays(today, -365);
   const tally = from => {
-    const cs = days.filter(d => d.date > from && d.date <= today).map(d => classify(d.text));
+    const ds = days.filter(d => d.date > from && d.date <= today), cs = ds.map(d => classify(d.text));
     const runs = cs.filter(c => c.tags.includes('run'));
     return {
       runs: runs.length,
       km: Math.round(runs.reduce((a, c) => a + (c.km || 0), 0)),
       races: runs.filter(c => c.kind === 'race').length,
-      climbs: cs.filter(c => c.climb.length).length,
       football: cs.filter(c => c.football).length,
+      climbs: cs.filter(c => c.climb.length).length,
+      ticks: ds.reduce((a, d) => a + (d.text.match(/\bticked\b/gi) || []).length, 0),
+      lifts: cs.filter(c => c.tags.includes('weights')).length,
       rides: cs.filter(c => c.tags.includes('cycle')).length
     };
   };
   const yr = tally(yearAgo), wkT = tally(addDays(mon, -1));
-  document.getElementById('week').innerHTML = [
-    ['km', 'km run'], ['runs', 'runs'], ['races', 'races'],
-    ['climbs', 'climbing sessions'], ['football', 'football'], ['rides', 'bike rides']
+  $('week').innerHTML = [
+    ['km', 'km run'], ['runs', 'runs'], ['races', 'races'], ['football', 'football'],
+    ['climbs', 'climbing sessions'], ['ticks', 'goals ticked'], ['lifts', 'weights sessions'], ['rides', 'bike rides']
   ].map(([k, l]) => `<div><b>${yr[k].toLocaleString('en-GB')}</b><span>${l}</span><small>${wkT[k]} this week</small></div>`).join('');
 
   // Recent 14 days, newest first
-  const recent = Array.from({ length: 14 }, (_, i) => addDays(today, -i));
   const byDate = Object.fromEntries(days.map(d => [d.date, d.text]));
-  document.getElementById('recent').innerHTML = recent.map(d => {
-    const t = byDate[d] || ''; const c = classify(t);
-    return `<li><button class="row" data-date="${d}">
-      <span class="day"><b>${dayName(d)}</b>${dayNum(d)}</span>
-      <span>${c.tags.length ? `<span class="tags">${tagHtml(c)}</span>` : ''}
-      <span class="entry ${t ? '' : 'empty'}">${t ? esc(t) : 'Nothing logged'}</span></span></button></li>`;
-  }).join('');
+  $('recent').innerHTML = Array.from({ length: 14 }, (_, i) => addDays(today, -i)).map(d => dayRow(d, byDate[d] || '')).join('');
 }
 
-/* ---------- Log sheet ---------- */
-const ACTIVITIES = ['run', 'football', 'climb', 'cycle', 'weights', 'rest', 'sick', 'other'];
+function renderOpenDialogs() {
+  if ($('historyDialog').open) renderHistory();
+  if ($('goalsDialog').open) renderGoals();
+  if ($('reviewDialog').open) $('reviewBody').innerHTML = buildReview();
+}
+
+/* ---------- Log sheet: add to a day, or edit / clear it ---------- */
+const ACTIVITIES = ['run', 'football', 'climb', 'weights', 'cycle', 'rest', 'sick', 'other'];
 const RUN_TYPES = ['easy', 'threshold', 'intervals', 'hills', 'long', 'race'];
 const CLIMB_TYPES = { limit: 'Limit / board', hangs: 'Fingerboard', pickups: 'Pickups', ancap: 'Long boulders', aeropow: 'Circuits / 4×4s', anpow: 'Short-rest boulders', aerocap: 'ARC / aero cap', volume: 'Volume', easy: 'Easy', outdoor: 'Outdoor / project' };
-const CLIMB_TEXT = { limit: 'board limit session', hangs: 'fingerboard max hangs', pickups: 'pickups', ancap: 'long boulders (an cap)', aeropow: 'aero power circuits', anpow: 'an power boulders', aerocap: 'aero cap (ARC)', volume: 'volume bouldering', easy: 'easy climbing', outdoor: 'outdoor redpoint' };
-const form = { activity: 'run', kind: 'easy', ckind: 'limit' };
-const $ = id => document.getElementById(id);
+const LIFT_TYPES = { full: 'Full body', upper: 'Upper body', lower: 'Legs' };
+const FEEL = { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5' };
+const form = { activity: 'run', kind: 'easy', ckind: 'limit', lkind: 'full', feel: null };
+let editMode = false, clearArmed = false;
 
-function chipRow(el, list, key, labels) {
-  el.innerHTML = list.map(v => `<button type="button" class="chip" data-v="${v}" aria-pressed="${form[key] === v}">${labels ? labels[v] : v[0].toUpperCase() + v.slice(1)}</button>`).join('');
-  el.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; form[key] = b.dataset.v; updateForm(); };
+function chipRow(el, list, key, labels, toggle) {
+  el.innerHTML = list.map(v => `<button type="button" class="chip" data-v="${v}" aria-pressed="${String(form[key]) === String(v)}">${labels ? labels[v] : v[0].toUpperCase() + v.slice(1)}</button>`).join('');
+  el.onclick = e => {
+    const b = e.target.closest('[data-v]'); if (!b) return;
+    form[key] = toggle && String(form[key]) === b.dataset.v ? null : b.dataset.v; updateForm();
+  };
 }
 
 function composeText() {
@@ -925,59 +1224,242 @@ function composeText() {
   const km = ($('logKm').value || '').trim(), km2 = ($('logKm2').value || '').trim();
   const time = ($('logTime').value || '').trim();
   const join = (...p) => p.filter(Boolean).join(' - ');
+  const feel = form.feel ? `feel ${form.feel}/5` : '';
   switch (form.activity) {
-    case 'run': return join(`run ${km ? km + 'k ' : ''}${form.kind}`.trim(), time ? (time.includes(':') ? time : time + ' min') : '', note);
-    case 'cycle': return join(`cycle${km2 ? ' ' + km2 + ' km' : ''}`, note);
-    case 'climb': return join(CLIMB_TEXT[form.ckind] || 'climb', note);
-    case 'other': return note;
-    default: return join(form.activity, note);
+    case 'run': return join(`run ${km ? km + 'k ' : ''}${form.kind}`.trim(), time ? (time.includes(':') ? time : time + ' min') : '', note, feel);
+    case 'cycle': return join(`cycle${km2 ? ' ' + km2 + ' km' : ''}`, note, feel);
+    case 'climb': return join(CLIMB_TEXT[form.ckind] || 'climb', note, feel);
+    case 'weights': return join(LIFT_TEXT[form.lkind] || 'weights', note, feel);
+    case 'other': return join(note, note ? feel : '');
+    default: return join(form.activity, note, feel);
   }
 }
 
 function updateForm() {
+  if (editMode) return;
   chipRow($('activityChips'), ACTIVITIES, 'activity');
   chipRow($('runTypeChips'), RUN_TYPES, 'kind');
   chipRow($('climbTypeChips'), Object.keys(CLIMB_TYPES), 'ckind', CLIMB_TYPES);
+  chipRow($('liftTypeChips'), Object.keys(LIFT_TYPES), 'lkind', LIFT_TYPES);
+  chipRow($('feelChips'), Object.keys(FEEL), 'feel', FEEL, true);
   $('runFields').hidden = form.activity !== 'run';
   $('climbFields').hidden = form.activity !== 'climb';
+  $('liftFields').hidden = form.activity !== 'weights';
   $('kmOnly').hidden = form.activity !== 'cycle';
+  $('feelFields').hidden = ['rest', 'sick'].includes(form.activity);
   const existing = (days || []).find(d => d.date === $('logDate').value);
   $('already').hidden = !(existing && existing.text);
-  if (existing && existing.text) $('already').textContent = `Already logged:\n${existing.text}\n\nThis will be added underneath.`;
+  if (existing && existing.text) $('alreadyText').textContent = `Already logged:\n${existing.text}\n\nA new entry is added underneath.`;
+  clearArmed = false; $('clearDay').textContent = 'Clear this day';
   const text = composeText();
   $('preview').textContent = text ? `Goes in the sheet as: “${text}”` : '';
 }
 
+function setEditMode(on) {
+  editMode = on;
+  $('composer').hidden = on; $('editor').hidden = !on; $('logDate').disabled = on;
+  $('logHeading').textContent = on ? `Edit ${dayName($('logDate').value)} ${dayNum($('logDate').value)}` : 'Log a session';
+  if (on) {
+    const existing = days.find(d => d.date === $('logDate').value);
+    $('editText').value = existing ? existing.text : '';
+    $('already').hidden = true;
+  } else updateForm();
+}
+
 function openLog(date, preset) {
-  Object.assign(form, { activity: 'run', kind: 'easy', ckind: 'limit' }, preset || {});
+  Object.assign(form, { activity: 'run', kind: 'easy', ckind: 'limit', lkind: 'full', feel: null }, preset || {});
   $('logDate').value = date || todayIso();
   ['logKm', 'logKm2', 'logTime'].forEach(id => $(id).value = '');
   $('logNote').value = preset && preset.note ? preset.note : '';
-  updateForm();
+  setEditMode(false);
   $('logDialog').showModal();
 }
 
 $('logForm').addEventListener('input', updateForm);
 $('cancelLog').onclick = () => $('logDialog').close();
-$('logForm').addEventListener('submit', async e => {
+$('editDay').onclick = () => setEditMode(true);
+$('clearDay').onclick = () => {
+  if (!clearArmed) { clearArmed = true; $('clearDay').textContent = 'Tap again to clear'; return; }
+  const date = $('logDate').value;
+  enqueue({ type: 'log', date, text: '', mode: 'replace' });
+  $('logDialog').close();
+};
+$('logForm').addEventListener('submit', e => {
   e.preventDefault();
+  const date = $('logDate').value;
+  if (editMode) {
+    enqueue({ type: 'log', date, text: $('editText').value.trim(), mode: 'replace' });
+    $('logDialog').close(); return;
+  }
   const text = composeText();
   if (!text) { $('preview').textContent = 'Add a note so there is something to save.'; return; }
-  const date = $('logDate').value;
-  if (demo()) {
-    const d = days.find(x => x.date === date);
-    if (d) d.text = d.text ? d.text + '\n' + text : text; else days.push({ date, text });
-    $('logDialog').close(); render(); setStatus('Saved in sample mode only. Add your script link in Settings to save to the sheet.'); return;
-  }
-  $('saveLog').disabled = true; $('saveLog').textContent = 'Saving…';
-  try {
-    const data = await api({ action: 'log', date, text });
-    days = fillRange(data.days); store.set('days', days); takeGoals(data);
-    $('logDialog').close(); render(); setStatus(`Saved to sheet for ${dayName(date)} ${dayNum(date)}`);
-  } catch (err) {
-    $('preview').textContent = `Not saved: ${err.message}`;
-  } finally { $('saveLog').disabled = false; $('saveLog').textContent = 'Save to sheet'; }
+  enqueue({ type: 'log', date, text, mode: 'append' });
+  $('logDialog').close();
 });
+
+/* ---------- History and search ---------- */
+let hLimit = 60;
+function renderHistory() {
+  const q = $('hSearch').value.trim();
+  const list = days.filter(d => d.text && (!q || d.text.toLowerCase().includes(q.toLowerCase()))).reverse();
+  $('hCount').textContent = q ? `${plural(list.length, 'day')} mention “${q}”.` : `${plural(list.length, 'day')} logged. Tap a day to add to it, edit it or clear it.`;
+  let html = '', wk = null;
+  for (const d of list.slice(0, hLimit)) {
+    const m = weekMonday(d.date);
+    if (m !== wk) { html += `${wk ? '</ol>' : ''}<h4 class="weekhead">Week of ${dayNum(m)} ${fromIso(m).getFullYear()}</h4><ol class="log">`; wk = m; }
+    html += dayRow(d.date, d.text, q);
+  }
+  $('hList').innerHTML = html + (wk ? '</ol>' : '');
+  $('hMore').hidden = list.length <= hLimit;
+}
+$('openHistory').onclick = () => { hLimit = 60; $('hSearch').value = ''; renderHistory(); $('historyDialog').showModal(); };
+$('closeHistory').onclick = () => $('historyDialog').close();
+$('hSearch').addEventListener('input', () => { hLimit = 60; renderHistory(); });
+$('hMore').onclick = () => { hLimit += 60; renderHistory(); };
+$('hList').onclick = e => { const b = e.target.closest('[data-date]'); if (b) openLog(b.dataset.date); };
+
+/* ---------- Goals ---------- */
+let editingGoal = null, goalArmed = null;
+function renderGoals() {
+  const tiers = [['short', 'Short-term', 'These steer your climbing training.'], ['medium', 'Medium-term', 'Take over when the short-term list is empty.'], ['long', 'Long-term', '']];
+  $('goalLists').innerHTML = tiers.map(([k, title, note]) => {
+    const items = (goals[k] || []).map((raw, i) => {
+      const g = goalInfo(raw), n = goalGap(g);
+      const sub = !g.grade ? 'No grade yet' : `${g.grade} ${g.type}${n == null ? '' : n <= 0 ? ' · at your level' : ` · ${n} grade${n > 1 ? 's' : ''} up`}`;
+      return `<button type="button" class="goalitem" data-tier="${k}" data-i="${i}"><span>${esc(g.name)}</span><small>${esc(sub)}</small></button>`;
+    }).join('');
+    return `<section class="tier"><h4>${title}</h4>${note ? `<p class="settingsnote">${note}</p>` : ''}${items || '<p class="settingsnote">None yet.</p>'}
+      <button type="button" class="chip addgoal" data-tier="${k}">+ Add a goal</button></section>`;
+  }).join('');
+}
+function openGoal(tier, i) {
+  editingGoal = { tier, i }; goalArmed = null;
+  const g = i >= 0 ? goalInfo(goals[tier][i]) : { name: '', type: 'boulder', grade: '', generic: false };
+  $('goalHeading').textContent = i >= 0 ? g.name : 'New goal';
+  $('gName').value = g.name; $('gType').value = g.type || 'boulder';
+  $('gGrade').value = g.generic ? '' : (g.grade || ''); $('gTier').value = tier;
+  $('goalExtra').hidden = i < 0; $('gError').textContent = '';
+  $('goalSent').textContent = 'Sent it!'; $('goalRemove').textContent = 'Remove';
+  // Project log: every entry that mentions this goal, newest first
+  if (i >= 0 && !g.generic) {
+    const hits = days.filter(d => d.text && d.text.toLowerCase().includes(g.name.toLowerCase())).reverse();
+    $('goalLog').innerHTML = `<h4 class="weekhead">Sessions on ${esc(g.name)}</h4>` + (hits.length
+      ? `<p class="settingsnote">${plural(hits.length, 'entry')} mention it${hits.length ? `, most recently ${diffDays(todayIso(), hits[0].date) === 0 ? 'today' : plural(diffDays(todayIso(), hits[0].date), 'day') + ' ago'}` : ''}.</p><ol class="log">${hits.slice(0, 40).map(d => dayRow(d.date, d.text, g.name)).join('')}</ol>`
+      : `<p class="settingsnote">No entries mention it yet. Write its name in a session's notes and they'll show up here.</p>`);
+  } else $('goalLog').innerHTML = '';
+  $('goalDialog').showModal();
+}
+$('openGoals').onclick = () => { renderGoals(); $('goalsDialog').showModal(); };
+$('closeGoals').onclick = () => $('goalsDialog').close();
+$('goalLists').onclick = e => {
+  const add = e.target.closest('.addgoal'); if (add) return openGoal(add.dataset.tier, -1);
+  const b = e.target.closest('.goalitem'); if (b) openGoal(b.dataset.tier, +b.dataset.i);
+};
+$('cancelGoal').onclick = () => $('goalDialog').close();
+$('goalLog').onclick = e => { const b = e.target.closest('[data-date]'); if (b) openLog(b.dataset.date); };
+$('goalForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('gName').value.replace(/[,\n*•]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!name) { $('gError').textContent = 'Give the goal a name.'; return; }
+  const type = $('gType').value;
+  let grade = $('gGrade').value.trim();
+  if (grade) {
+    grade = normGrade(grade, type);
+    if (gradeIndex(grade, type) < 0) { $('gError').textContent = `${grade} isn't a ${type === 'route' ? 'French route' : 'Font boulder'} grade.`; return; }
+  }
+  const raw = grade ? `${name} (${grade})` : name;
+  const g = cloneGoals(), { tier, i } = editingGoal, newTier = $('gTier').value;
+  if (i >= 0) g[tier].splice(i, 1);
+  if (i >= 0 && newTier === tier) g[tier].splice(i, 0, raw); else g[newTier].push(raw);
+  enqueue({ type: 'goals', goals: g });
+  $('goalDialog').close();
+});
+$('goalRemove').onclick = () => {
+  if (goalArmed !== 'remove') { goalArmed = 'remove'; $('goalRemove').textContent = 'Tap again to remove'; return; }
+  const g = cloneGoals(); g[editingGoal.tier].splice(editingGoal.i, 1);
+  enqueue({ type: 'goals', goals: g });
+  $('goalDialog').close();
+};
+$('goalSent').onclick = () => {
+  if (goalArmed !== 'sent') { goalArmed = 'sent'; $('goalSent').textContent = 'Tap again to confirm'; return; }
+  const g0 = goalInfo(goals[editingGoal.tier][editingGoal.i]);
+  const g = cloneGoals();
+  ['short', 'medium', 'long'].forEach(k => { g[k] = g[k].filter(raw => goalInfo(raw).name.toLowerCase() !== g0.name.toLowerCase()); });
+  enqueue({ type: 'goals', goals: g });
+  const what = g0.generic ? `${aGrade(g0.grade)} ${g0.type}` : g0.grade ? `${g0.name} (${g0.grade} ${g0.type})` : g0.name;
+  enqueue({ type: 'log', date: todayIso(), text: `Ticked ${what}`, mode: 'append' });
+  $('goalDialog').close();
+  setStatus(`Nice one. ${g0.name} is ticked and logged for today.`);
+};
+
+/* ---------- Monday review ---------- */
+function buildReview() {
+  const mon = weekMonday(todayIso()), start = addDays(mon, -7);
+  const byDate = Object.fromEntries(days.map(d => [d.date, d.text]));
+  const get = date => { const text = byDate[date] || ''; return { date, text, c: classify(text) }; };
+  const week = Array.from({ length: 7 }, (_, i) => get(addDays(start, i)));
+  const yes = (ok, text) => `<li class="${ok ? 'ok' : 'miss'}">${ok ? '✓' : '–'} ${text}</li>`;
+  let html = '';
+
+  // Running
+  const runs = week.filter(d => d.c.tags.includes('run'));
+  const km = Math.round(runs.reduce((a, d) => a + (d.c.km || 0), 0) * 10) / 10;
+  const kinds = runs.map(d => d.c.kind), football = week.some(d => d.c.football);
+  html += `<section class="reviewsec"><h4>Running</h4><p>${plural(runs.length, 'run')}${km ? `, ${km} km logged` : ''}.</p><ul>
+    ${yes(kinds.includes('threshold'), 'Threshold')}
+    ${yes(kinds.some(k => ['intervals', 'hills', 'race'].includes(k)) || football, football && !kinds.some(k => ['intervals', 'hills', 'race'].includes(k)) ? 'Fast session (football)' : 'Fast session')}
+    ${yes(kinds.includes('long') || kinds.includes('race'), 'Long run')}</ul></section>`;
+
+  // Climbing, against this focus's weekly plan
+  const climbs = week.filter(d => d.c.climb.length);
+  const focus = effectiveFocus().focus;
+  const need = {}; CLIMB_PLANS[focus].forEach(([k, n]) => { need[k] = Math.max(need[k] || 0, n); });
+  html += `<section class="reviewsec"><h4>Climbing</h4><p>${plural(climbs.length, 'day')} on the wall or board, ${plural(climbs.filter(d => climbLoad(d.c) >= 3).length, 'hard day')}.</p><ul>
+    ${Object.entries(need).map(([k, n]) => { const done = week.filter(d => d.c.climb.includes(k)).length; return yes(done >= n, `${CLIMB_NAMES[k][0].toUpperCase() + CLIMB_NAMES[k].slice(1)}${n > 1 ? ` (${done} of ${n})` : ''}`); }).join('')}</ul></section>`;
+
+  // Weights
+  if (settings.weightsPerWeek > 0) {
+    const lifts = week.filter(d => d.c.tags.includes('weights')).length;
+    html += `<section class="reviewsec"><h4>Weights</h4><ul>${yes(lifts >= settings.weightsPerWeek, `${lifts} of ${plural(settings.weightsPerWeek, 'session')}`)}</ul></section>`;
+  }
+
+  // Sends, feel, gaps
+  const ticks = week.flatMap(d => (d.text.match(/ticked[^\n]*/gi) || []).map(t => `${dayName(d.date)}: ${t}`));
+  const feels = week.map(d => d.c.feel).filter(Boolean);
+  const tired = week.filter(d => d.c.tired && !(d.c.feel >= 4)).map(d => dayName(d.date));
+  const unlogged = week.filter(d => !d.text).length;
+  const notes = [];
+  if (ticks.length) notes.push(`<b>Sent:</b> ${ticks.map(esc).join('; ')}.`);
+  if (feels.length) notes.push(`Average feel ${(feels.reduce((a, b) => a + b, 0) / feels.length).toFixed(1)} out of 5.`);
+  if (tired.length) notes.push(`You noted feeling tired on ${tired.join(', ')}.`);
+  if (unlogged) notes.push(`${plural(unlogged, 'day')} with nothing logged. <button type="button" class="linkish" id="reviewFill">Fill them in</button>`);
+  const recRun = threeFullWeeks(get, mon, d => d.c.football || (d.c.tags.includes('run') && d.c.kind !== 'easy')).due;
+  const recClimb = threeFullWeeks(get, mon, d => climbLoad(d.c) >= 3).due;
+  if (recRun || recClimb) notes.push(`This week is a <b>recovery week</b> for ${recRun && recClimb ? 'running and climbing' : recRun ? 'running' : 'climbing'}: three full weeks in a row are done.`);
+  if (notes.length) html += `<section class="reviewsec"><h4>Notes</h4>${notes.map(n => `<p>${n}</p>`).join('')}</section>`;
+
+  // Goals
+  const steer = steeringGoals();
+  html += `<section class="reviewsec"><h4>Goals</h4><p>${steer ? `${TIER_NAMES[steer.tier][0].toUpperCase() + TIER_NAMES[steer.tier].slice(1)}: ${steer.list.map(g => esc(`${g.name} ${g.grade || ''}`.trim())).join(', ')}.` : 'No goals with grades yet.'} Still the right ones for this week?</p></section>`;
+  return html;
+}
+$('startReview').onclick = () => {
+  const mon = weekMonday(todayIso());
+  $('reviewHeading').textContent = `Week of ${dayNum(addDays(mon, -7))}`;
+  $('reviewBody').innerHTML = buildReview();
+  $('reviewDialog').showModal();
+};
+$('reviewBody').onclick = e => {
+  if (e.target.id !== 'reviewFill') return;
+  const start = addDays(weekMonday(todayIso()), -7);
+  const first = Array.from({ length: 7 }, (_, i) => addDays(start, i)).find(d => !(days.find(x => x.date === d) || {}).text);
+  if (first) openLog(first);
+};
+$('reviewGoals').onclick = () => { renderGoals(); $('goalsDialog').showModal(); };
+$('reviewDone').onclick = () => {
+  settings.reviewedWeek = weekMonday(todayIso());
+  $('reviewDialog').close(); saveSettings();
+};
 
 /* ---------- Settings ---------- */
 $('openSettings').onclick = () => {
@@ -985,43 +1467,45 @@ $('openSettings').onclick = () => {
   $('s5k').value = settings.fiveK; $('sRuns').value = settings.runsPerWeek;
   $('sClimbDays').value = settings.climbDays; $('sFocus').value = settings.focus;
   $('sBoulder').value = settings.boulderMax; $('sRoute').value = settings.routeMax;
-  const names = [...new Set(['short', 'medium', 'long'].flatMap(k => goals[k] || []))].map(goalInfo).filter(g => !g.generic);
-  $('sGoals').innerHTML = names.map(g => `<div class="goalrow" data-goal="${esc(g.name)}"><span>${esc(g.name)}</span>
-    <select aria-label="${esc(g.name)} type"><option value="">Type</option><option value="boulder"${g.type === 'boulder' ? ' selected' : ''}>Boulder</option><option value="route"${g.type === 'route' ? ' selected' : ''}>Route</option></select>
-    <input aria-label="${esc(g.name)} grade" placeholder="Grade" value="${esc(g.grade || '')}"></div>`).join('') || '<p class="settingsnote">No goals found in the sheet yet.</p>';
+  $('sLifts').value = settings.weightsPerWeek;
   $('settingsDialog').showModal();
 };
 $('cancelSettings').onclick = () => $('settingsDialog').close();
 $('settingsForm').addEventListener('submit', () => {
-  Object.assign(settings, { url: $('sUrl').value.trim(), token: $('sToken').value.trim(),
-    fiveK: $('s5k').value.trim() || '22:30', runsPerWeek: +$('sRuns').value,
-    climbDays: +$('sClimbDays').value, focus: $('sFocus').value,
-    boulderMax: normGrade($('sBoulder').value, 'boulder') || settings.boulderMax,
-    routeMax: normGrade($('sRoute').value, 'route') || settings.routeMax });
-  document.querySelectorAll('#sGoals .goalrow').forEach(row => {
-    const type = row.querySelector('select').value, grade = row.querySelector('input').value.trim();
-    settings.goalTags[row.dataset.goal.toLowerCase()] = { type, grade: type ? normGrade(grade, type) : grade };
-  });
-  store.set('settings', settings); days = null; refresh();
+  const url = $('sUrl').value.trim(), token = $('sToken').value.trim();
+  const reconnect = url !== settings.url || token !== settings.token;
+  Object.assign(settings, { url, token,
+    fiveK: /^\d{1,2}:\d{2}$/.test($('s5k').value.trim()) ? $('s5k').value.trim() : settings.fiveK,
+    runsPerWeek: +$('sRuns').value, climbDays: +$('sClimbDays').value, focus: $('sFocus').value,
+    boulderMax: gradeIndex($('sBoulder').value, 'boulder') >= 0 ? normGrade($('sBoulder').value, 'boulder') : settings.boulderMax,
+    routeMax: gradeIndex($('sRoute').value, 'route') >= 0 ? normGrade($('sRoute').value, 'route') : settings.routeMax,
+    weightsPerWeek: +$('sLifts').value });
+  store.set('settings', settings);
+  if (reconnect) { days = null; queue = []; store.set('queue', queue); flush(); }
+  else saveSettings();
 });
 
 /* ---------- Wiring ---------- */
-$('gradeYes').onclick = () => {
-  if (!gradeUp) return;
-  settings[gradeUp.type === 'route' ? 'routeMax' : 'boulderMax'] = gradeUp.grade; store.set('settings', settings);
-  setStatus(`Max ${gradeUp.type} grade is now ${gradeUp.grade}.`); render();
+$('benchYes').onclick = () => {
+  if (!nudgeNow) return;
+  if (nudgeNow.kind === '5k') { settings.fiveK = nudgeNow.time; setTimeout(() => setStatus(`5k time is now ${nudgeNow.time}.`)); }
+  else settings[nudgeNow.type === 'route' ? 'routeMax' : 'boulderMax'] = nudgeNow.grade;
+  saveSettings();
 };
-$('gradeNo').onclick = () => {
-  if (!gradeUp) return;
-  store.set('gradeDismissed', [...store.get('gradeDismissed', []), gradeUp.key].slice(-50)); render();
+$('benchNo').onclick = () => {
+  if (!nudgeNow) return;
+  settings.dismissed = [...(settings.dismissed || []), nudgeNow.key].slice(-50);
+  saveSettings();
 };
 $('fab').onclick = () => openLog(todayIso());
 $('logNext').onclick = () => openLog(current.target, current.log);
 $('logClimb').onclick = () => openLog(currentClimb.target, currentClimb.log);
+$('logLift').onclick = () => openLog(currentLift.target, currentLift.log);
 $('nudgeDays').onclick = e => { const b = e.target.closest('[data-date]'); if (b) openLog(b.dataset.date); };
 $('recent').onclick = e => { const b = e.target.closest('[data-date]'); if (b) openLog(b.dataset.date); };
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-refresh();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) flush(); });
+window.addEventListener('online', () => flush());
+flush();
 </script>
 <script>
 if ('serviceWorker' in navigator) {
