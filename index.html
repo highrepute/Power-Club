@@ -47,6 +47,13 @@ header h1 { font: 700 1.6rem/1 var(--display); margin: 0; letter-spacing: 0.01em
 /* Nudge */
 .nudge { border-left: 3px solid var(--peat); padding: 0.2rem 0 0.2rem 0.8rem; margin-bottom: 1.4rem; }
 .nudge p { margin: 0 0 0.5rem; font-weight: 600; }
+.nudge.grade { border-left-color: var(--moss); }
+.next .goals { font-size: 0.9rem; margin: -0.4rem 0 1rem; position: relative; padding-top: 0.6rem; border-top: 1px solid var(--line); }
+.next .goals b { font-weight: 600; }
+.goalrow { display: grid; grid-template-columns: 1fr 6.5rem 4.5rem; gap: 0.5rem; align-items: center; margin-top: 0.45rem; }
+.goalrow span { font-size: 0.95rem; }
+.goalrow select, .goalrow input { padding: 0.45rem 0.5rem; }
+.settingsnote { font-size: 0.8rem; color: var(--grit); margin: 0.3rem 0 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .chip { border: 1px solid var(--line); background: var(--raised); border-radius: 999px; padding: 0.35rem 0.8rem; font-size: 0.9rem; }
 .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
@@ -123,6 +130,11 @@ textarea { min-height: 4.5rem; resize: vertical; }
   </header>
   <p class="status" id="status" role="status"></p>
 
+  <section class="nudge grade" id="gradeNudge" hidden>
+    <p id="gradeNudgeText"></p>
+    <div class="chips"><button class="chip" id="gradeYes">Update</button><button class="chip" id="gradeNo">Not now</button></div>
+  </section>
+
   <section class="nudge" id="nudge" hidden>
     <p id="nudgeText"></p>
     <div class="chips" id="nudgeDays"></div>
@@ -155,6 +167,7 @@ textarea { min-height: 4.5rem; resize: vertical; }
     <h2 id="climbTitle">Loading</h2>
     <p class="detail" id="climbDetail"></p>
     <p class="why" id="climbWhy"></p>
+    <p class="goals" id="climbGoals" hidden></p>
     <div class="cardactions">
       <button class="primary" id="logClimb">Log this session</button>
       <a class="linkbtn" id="fbLink" href="https://highrepute.github.io/Fingerboard-timer/" target="_blank" rel="noopener" hidden>Fingerboard Timer</a>
@@ -223,8 +236,16 @@ textarea { min-height: 4.5rem; resize: vertical; }
       <div><label for="sClimbDays">Climbing days per week</label>
         <select id="sClimbDays"><option>2</option><option>3</option><option selected>4</option><option>5</option></select></div>
       <div><label for="sFocus">Climbing focus</label>
-        <select id="sFocus"><option value="balanced">Balanced</option><option value="strength">Bouldering</option><option value="base">Routes: base phase</option><option value="peak">Routes: peak phase</option></select></div>
+        <select id="sFocus"><option value="auto">From my goals</option><option value="balanced">Balanced</option><option value="strength">Bouldering</option><option value="base">Routes: base phase</option><option value="peak">Routes: peak phase</option></select></div>
     </div>
+    <div class="pair">
+      <div><label for="sBoulder">Max boulder grade</label><input id="sBoulder" placeholder="7C" autocapitalize="characters"></div>
+      <div><label for="sRoute">Max route grade</label><input id="sRoute" placeholder="7c+" autocapitalize="none"></div>
+    </div>
+    <p class="settingsnote">What you'd expect to climb in a session now, not your all-time best. Sessions use these the way running uses your 5k time.</p>
+    <label>Goals from the sheet</label>
+    <div id="sGoals"></div>
+    <p class="settingsnote">Goals that are just a grade, like 8B or 8c, are read as a boulder (capital letter) or a route.</p>
     <div class="actions">
       <button type="button" class="secondary" id="cancelSettings">Cancel</button>
       <button type="submit" class="primary">Save settings</button>
@@ -238,7 +259,9 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('pc.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('pc.' + k, JSON.stringify(v)); } catch {} }
 };
-const settings = Object.assign({ url: '', token: '', fiveK: '22:30', runsPerWeek: 4, climbDays: 4, focus: 'balanced' }, store.get('settings', {}));
+const settings = Object.assign({ url: '', token: '', fiveK: '22:30', runsPerWeek: 4, climbDays: 4, focus: 'auto',
+  boulderMax: '7C', routeMax: '7c+', goalTags: {} }, store.get('settings', {}));
+if (!settings.goalsVersion) { settings.focus = 'auto'; settings.goalsVersion = 1; store.set('settings', settings); }   // goals now steer the focus
 if (settings.focus === 'project') settings.focus = 'base';   // "Route project" became the two route phases
 
 /* ---------- Dates ---------- */
@@ -292,6 +315,9 @@ function classifySeg(t) {
 const CLIMB_LOAD = { limit: 3, hangs: 3, outdoor: 3, ancap: 3, anpow: 3, aeropow: 2, pickups: 2, volume: 2, aerocap: 1, easy: 1 };
 function climbKinds(t, isRun) {
   const climbWord = /shed|board|boulder|climb|\bwall\b|\btor\b|depot|crag|project|route|circuit|fingerboard|\bfb\b|hang|repeaters|pickup|moon|kilter|redpoint|\bfont\b|mecca|raven|\barc(ing)?\b|aero[\s-]?(cap|pow)|\ban[\s-]?(cap|pow)|4\s*[x×]\s*4/;
+  // A session type picked in the log form ("board limit session - ...") beats guessing from the notes.
+  const picked = Object.entries(CLIMB_TEXT).find(([, s]) => t.startsWith(s.toLowerCase()));
+  if (picked) return [picked[0]];
   if (!climbWord.test(t)) return [];
   if (isRun && !/climb|boulder|board|shed|route|crag|fingerboard|pickup/.test(t)) return [];
   const k = [];
@@ -490,6 +516,75 @@ function suggest(days) {
   return S('Easy 40 min + strides', `${p.easy}, then 6 × 20 s relaxed strides.`, 'Key sessions are done for this week, so this is volume.', easyLog);
 }
 
+/* ---------- Grades and goals ---------- */
+const FONT = ['4', '5', '5+', '6A', '6A+', '6B', '6B+', '6C', '6C+', '7A', '7A+', '7B', '7B+', '7C', '7C+', '8A', '8A+', '8B', '8B+', '8C', '8C+', '9A'];
+const FRENCH = ['5a', '5b', '5c', '6a', '6a+', '6b', '6b+', '6c', '6c+', '7a', '7a+', '7b', '7b+', '7c', '7c+', '8a', '8a+', '8b', '8b+', '8c', '8c+', '9a', '9a+'];
+const scaleFor = type => type === 'route' ? FRENCH : FONT;
+const normGrade = (g, type) => { const s = String(g || '').trim().replace(/\s/g, ''); return type === 'route' ? s.toLowerCase() : s.toUpperCase(); };
+const gradeIndex = (g, type) => scaleFor(type).indexOf(normGrade(g, type));
+const maxFor = type => type === 'route' ? settings.routeMax : settings.boulderMax;
+// A grade some steps (each + is a step) from your max, or null if no max is set.
+function gradeAt(type, off) {
+  const sc = scaleFor(type), i = gradeIndex(maxFor(type), type);
+  return i < 0 ? null : sc[Math.max(0, Math.min(sc.length - 1, i + off))];
+}
+function gradeSpan(type, lo, hi) {
+  const a = gradeAt(type, lo), b = gradeAt(type, hi);
+  return !a ? '' : a === b ? a : `${a} to ${b}`;
+}
+const bAt = off => gradeAt('boulder', off), rAt = off => gradeAt('route', off);
+const bSpan = (lo, hi) => gradeSpan('boulder', lo, hi), rSpan = (lo, hi) => gradeSpan('route', lo, hi);
+const paren = s => s ? ` (${s})` : '';
+const aGrade = g => (/^8/.test(g) ? 'an ' : 'a ') + g;
+
+// Your goals, as tagged in Settings. These are the defaults you gave; Settings overrides them.
+const GOAL_DEFAULTS = {
+  'windy ledge': { type: 'boulder', grade: '7C+' }, 'superstition': { type: 'boulder', grade: '8A' },
+  'dancing fish': { type: 'boulder', grade: '8A' }, 'superman': { type: 'boulder', grade: '8B' },
+  'rivelin la vida loca': { type: 'boulder', grade: '7C+' }, 'mecca': { type: 'route', grade: '8b+' }
+};
+// Used until the sheet sends its goals (needs the updated Code.gs).
+const GOALS_FALLBACK = { short: ['Windy Ledge', 'Superstition'], medium: ['Dancing Fish', 'Superman', 'Rivelin la Vida Loca'], long: ['Mecca', 'Superman', '8c', '8B'] };
+let goals = store.get('goals', null) || GOALS_FALLBACK;
+const splitGoals = s => String(s || '').split(/\n|,/).map(x => x.replace(/^[\s*•\-]+/, '').trim()).filter(Boolean);
+const TIER_NAMES = { short: 'short-term', medium: 'medium-term', long: 'long-term' };
+
+function goalInfo(name) {
+  const key = name.toLowerCase();
+  const t = settings.goalTags[key] || GOAL_DEFAULTS[key];
+  if (t && t.type) return { name, type: t.type, grade: t.grade ? normGrade(t.grade, t.type) : null, generic: false };
+  const m = name.match(/^([5-9])([abcABC])(\+?)$/);
+  if (m) { const type = /[ABC]/.test(m[2]) ? 'boulder' : 'route'; return { name, type, grade: normGrade(name, type), generic: true }; }
+  return { name, type: null, grade: null, generic: false };
+}
+// How far a goal is above your current max, in steps (7C to 7C+ is 1).
+function goalGap(g) {
+  const a = gradeIndex(g.grade, g.type), b = gradeIndex(maxFor(g.type), g.type);
+  return a < 0 || b < 0 ? null : a - b;
+}
+// The tier that steers training: short-term goals, else medium, else long. Generic grades don't steer.
+function steeringGoals() {
+  for (const tier of ['short', 'medium', 'long']) {
+    const list = (goals[tier] || []).map(goalInfo).filter(g => g.type && !g.generic);
+    if (list.length) return { tier, list };
+  }
+  return null;
+}
+function effectiveFocus() {
+  if (settings.focus !== 'auto') return { focus: CLIMB_PLANS[settings.focus] ? settings.focus : 'balanced', auto: false };
+  const s = steeringGoals();
+  if (!s) return { focus: 'balanced', auto: true, steer: null };
+  const types = new Set(s.list.map(g => g.type));
+  return { focus: types.size > 1 ? 'balanced' : types.has('route') ? 'base' : 'strength', auto: true, steer: s };
+}
+// The nearest goal of a type in the steering tier (lowest grade first).
+function nearestGoal(type) {
+  const s = steeringGoals();
+  const list = s ? s.list.filter(g => g.type === type && g.grade) : [];
+  list.sort((a, b) => gradeIndex(a.grade, type) - gradeIndex(b.grade, type));
+  return list[0] || null;
+}
+
 /* ---------- Next climbing session ---------- */
 // Weekly targets per focus, in priority order: [session type, how many in the last 7 days].
 const CLIMB_PLANS = {
@@ -511,7 +606,8 @@ function suggestClimb(days) {
   const weekend = [0, 6].includes(fromIso(target).getDay());
   const S = (title, detail, why, log, extra = {}) => ({ when, target, title, detail, why, log, hard: (CLIMB_LOAD[log.ckind] || 0) >= 3, ...extra });
   const restLog = { activity: 'rest' };
-  const focus = CLIMB_PLANS[settings.focus] ? settings.focus : 'balanced';
+  const focus = effectiveFocus().focus;
+  const bGoal = nearestGoal('boulder'), rGoal = nearestGoal('route');
   const antagonists = '20 min of antagonist work: push-ups, shoulder press, wrist extensors';
 
   const ill = illness(back);
@@ -542,11 +638,11 @@ function suggestClimb(days) {
       : `It's ${lay.brk} days since you were last on the wall${lay.illDays ? `, with ${lay.illDays} of them ${lay.illWord}` : ''}.`;
     if (climbed(y))
       return S('Rest day', `Rest, or ${antagonists}.`, `${brkWhy} Take a day between sessions while you build back.`, restLog);
-    const steady = ['45–60 min. Warm up well, then build a pyramid up to about 2 grades below your max, with a few steeper problems. Nothing at your limit, and no fingerboard yet.', 'volume'];
+    const steady = [`45–60 min. Warm up well, then build a pyramid up to about 2 grades below your max${paren(bAt(-4) && 'top out at ' + bAt(-4))}, with a few steeper problems. Nothing at your limit, and no fingerboard yet.`, 'volume'];
     const plan = [
-      ['40–45 min of easy mileage on big holds, vertical to gently overhanging, at least 3 grades below your max. No board, no fingerboard, and stop while you still feel fresh.', 'easy'],
+      [`40–45 min of easy mileage on big holds, vertical to gently overhanging, at least 3 grades below your max${paren(bAt(-6) && 'nothing above ' + bAt(-6))}. No board, no fingerboard, and stop while you still feel fresh.`, 'easy'],
       steady,
-      ['About an hour. Pyramid up to 1–2 grades below your max, and try a few harder moves in isolation without full limit attempts. Finish with 3 × 10 s bodyweight hangs on a 20 mm edge.', 'volume']
+      [`About an hour. Pyramid up to 1–2 grades below your max${paren(bAt(-3) && 'top out at ' + bAt(-3))}, and try a few harder moves in isolation without full limit attempts. Finish with 3 × 10 s bodyweight hangs on a 20 mm edge.`, 'volume']
     ];
     const [detail, ckind] = (lay.easyN === 1 ? [steady] : plan)[n - 1];
     return S(`Ease-back session ${n} of ${lay.easyN}`, detail,
@@ -572,7 +668,7 @@ function suggestClimb(days) {
     if (climbed(y)) return S('Rest day', `Rest, or ${antagonists}.`, `${why} You climbed yesterday, so take the day off.`, restLog);
     if (keyLeft && !recovery && settings.climbDays - daysThisWeek <= 1)
       return S('Rest day', `Rest, or ${antagonists}.`, `${why} Save your last climbing day this week for ${CLIMB_NAMES[keyLeft[0]]}.`, restLog);
-    return S('Easy climbing', '45–60 min of easy movement well below your limit. Good day for technique. Stop early if you feel flat.', why, { activity: 'climb', ckind: 'easy' });
+    return S('Easy climbing', `45–60 min of easy movement well below your limit${paren(bAt(-6) && 'up to about ' + bAt(-6))}. Good day for technique. Stop early if you feel flat.`, why, { activity: 'climb', ckind: 'easy' });
   };
 
   if (ill.gate)
@@ -595,11 +691,13 @@ function suggestClimb(days) {
   const withAeroCap = addOn.includes('aero cap');
   const noteFor = s => withAeroCap ? `${s} + aero cap 15 min` : s;
   const sessions = {
-    outdoor: () => S('Redpoint day', 'Good warm-up, then 3–4 quality burns on the project with full rest. Stop when you start falling lower.', 'You\'re fresh and it\'s the weekend. Go if conditions are good.', { activity: 'climb', ckind: 'outdoor' }),
+    outdoor: () => S('Redpoint day', `Good warm-up, then 3–4 quality burns on ${rGoal ? rGoal.name + ' (' + rGoal.grade + ')' : 'the project'} with full rest. Stop when you start falling lower.`, 'You\'re fresh and it\'s the weekend. Go if conditions are good.', { activity: 'climb', ckind: 'outdoor' }),
     limit: n => {
       const s = step(['5–6 hard problems', '6–8 hard problems', '8 hard attempts plus 2 linked hard moves'], 'limit');
       const lead = focus === 'peak' ? 'Keep it short and explosive, about 45 min. Thorough warm-up' : 'On the Shed: thorough warm-up';
-      return S('Limit bouldering', `${lead}, then ${s} near your max, 3–4 min between attempts. Stop when quality drops.${addOn}`, whyFor('limit', n), { activity: 'climb', ckind: 'limit', note: noteFor(s) });
+      const grades = bSpan(-1, 0) ? `${bSpan(-1, 0)}, with the odd ${bAt(1)} to try` : '';
+      const style = bGoal ? ` Pick problems in the style of ${bGoal.name} (${bGoal.grade}).` : '';
+      return S('Limit bouldering', `${lead}, then ${s} near your max${paren(grades)}, 3–4 min between attempts. Stop when quality drops.${style}${addOn}`, whyFor('limit', n), { activity: 'climb', ckind: 'limit', note: noteFor(s) });
     },
     hangs: n => {
       const s = step(['6 × 10 s', '7 × 10 s', '8 × 10 s'], 'hangs');
@@ -607,19 +705,19 @@ function suggestClimb(days) {
     },
     ancap: n => {
       const s = step(['6 reps', '8 reps', '10 reps'], 'ancap');
-      return S('Long boulders (an cap)', `${s} of a 12–15 move problem (30–50 s of climbing), resting 2–3 min between reps. You should power out, not pump out, and fail on about 1 rep in 4. Progress by making the problem harder, not by cutting the rest.${addOn}`, whyFor('ancap', n), { activity: 'climb', ckind: 'ancap', note: noteFor(s) });
+      return S('Long boulders (an cap)', `${s} of a 12–15 move problem${bSpan(-3, -2) ? ' at ' + bSpan(-3, -2) : ''} (30–50 s of climbing), resting 2–3 min between reps. You should power out, not pump out, and fail on about 1 rep in 4. Progress by making the problem harder, not by cutting the rest.${addOn}`, whyFor('ancap', n), { activity: 'climb', ckind: 'ancap', note: noteFor(s) });
     },
     anpow: n => {
       const s = step(['3 sets', '4 sets'], 'anpow');
-      return S('Short-rest boulders (an pow)', `${s}: 4 problems of 5–7 moves back to back, resting no longer than each one took, then 10 min off. Shorten the rests until you can do all 4 without stopping.${addOn}`, whyFor('anpow', n), { activity: 'climb', ckind: 'anpow', note: s });
+      return S('Short-rest boulders (an pow)', `${s}: 4 problems of 5–7 moves${paren(bSpan(-4, -3))} back to back, resting no longer than each one took, then 10 min off. Shorten the rests until you can do all 4 without stopping.${addOn}`, whyFor('anpow', n), { activity: 'climb', ckind: 'anpow', note: s });
     },
     aeropow: n => {
       const s = step(['5 reps', '6 reps', '8 reps'], 'aeropow');
-      return S('Circuits (aero pow)', `${s} of a circuit of about 30 moves with no shake-outs, resting about as long as each rep took. It should be properly pumpy, failing on the last rep or two. If you power out before you pump, make it easier. 4×4s do the same job: 4 problems back to back, 1–3 min rest, 4 sets.`, whyFor('aeropow', n), { activity: 'climb', ckind: 'aeropow', note: s });
+      return S('Circuits (aero pow)', `${s} of a circuit of about 30 moves${paren(rSpan(-4, -3) && `around ${rSpan(-4, -3)} on routes, or linked ${bSpan(-7, -6)} problems on the board`)} with no shake-outs, resting about as long as each rep took. It should be properly pumpy, failing on the last rep or two. If you power out before you pump, make it easier. 4×4s do the same job: 4 problems${paren(bSpan(-6, -5))} back to back, 1–3 min rest, 4 sets.`, whyFor('aeropow', n), { activity: 'climb', ckind: 'aeropow', note: s });
     },
     aerocap: n => {
       const s = step(['3 × 10 min with 10 min rests', '4 × 10 min with 10 min rests', '2 × 20 min with 10 min rest'], 'aerocap');
-      return S('Aero cap', `${s} of continuous climbing on easy terrain, at a light pump you could hold all day. Never to failure.`, whyFor('aerocap', n), { activity: 'climb', ckind: 'aerocap', note: s });
+      return S('Aero cap', `${s} of continuous climbing on easy terrain${paren(rSpan(-9, -7) && `${rSpan(-9, -7)} on routes, or ${bSpan(-10, -9)} on the boulder wall`)}, at a light pump you could hold all day. Never to failure.`, whyFor('aerocap', n), { activity: 'climb', ckind: 'aerocap', note: s });
     }
   };
   if (recovery && rec.hardThisWeek >= 1)
@@ -631,7 +729,7 @@ function suggestClimb(days) {
   if (maxLoad < 3)
     return easyDay(bigDay ? 'Yesterday was a big day out, so nothing hard today.' : climbLoad(y.c) >= 2 ? 'Yesterday\'s session was fairly hard, so nothing hard today.' : 'Two hard days in the last three, so nothing hard today.');
   if (climbed(y)) return easyDay('Key sessions are done for this week.');
-  return S('Volume bouldering', '60–90 min: 15–20 problems 2–3 grades below your max, across different angles and styles. Focus on moving well.', 'Key sessions are done for this week, so this is mileage.', { activity: 'climb', ckind: 'volume' });
+  return S('Volume bouldering', `60–90 min: 15–20 problems 2–3 grades below your max${paren(bSpan(-5, -3))}, across different angles and styles. Focus on moving well.`, 'Key sessions are done for this week, so this is mileage.', { activity: 'climb', ckind: 'volume' });
 }
 
 /* ---------- Data ---------- */
@@ -673,19 +771,51 @@ function setStatus(msg, err) {
   el.textContent = msg; el.classList.toggle('err', !!err);
 }
 
+function takeGoals(data) {
+  if (!data.goals) return;                          // older Code.gs: keep what we have
+  goals = { short: splitGoals(data.goals.short), medium: splitGoals(data.goals.medium), long: splitGoals(data.goals.long) };
+  store.set('goals', goals);
+}
+
 async function refresh() {
   if (demo()) { days = demoDays(); setStatus('Showing sample entries. Add your script link in Settings to use your sheet.'); render(); return; }
   if (days) render();
   setStatus('Updating from your sheet…');
   try {
     const data = await api();
-    days = fillRange(data.days); store.set('days', days);
+    days = fillRange(data.days); store.set('days', days); takeGoals(data);
     setStatus(`Updated ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`);
     render();
   } catch (e) {
     setStatus(`Couldn't reach the sheet: ${e.message}. Check the link and token in Settings.`, true);
   }
 }
+
+/* ---------- Grade nudge ---------- */
+// Looks back 30 days for a logged send above your current max grade.
+const SENT = /\b(sent|send|ticked|topped( it)? out|flash(ed)?|onsight(ed)?|redpoint(ed)?|repeated|did it|got it)\b/i;
+function findGradeUp() {
+  const today = todayIso(), dismissed = store.get('gradeDismissed', []);
+  const recent = days.filter(d => d.text && d.date <= today && d.date > addDays(today, -30)).reverse();
+  for (const d of recent) {
+    const t = d.text;
+    if (!SENT.test(t) || /\b(not|nearly|almost|close|tried|working)\b/i.test(t) && !/\b(sent|ticked)\b/i.test(t)) continue;
+    const routey = /route|sport|redpoint|crag|\btor\b|onsight|\blead\b/i.test(t);
+    const found = [];
+    for (const m of t.matchAll(/\b([5-9])([abcABC])(\+?)(?![a-zA-Z])/g)) {
+      const type = /[ABC]/.test(m[2]) || !routey ? 'boulder' : 'route';
+      found.push({ type, grade: normGrade(m[0], type), what: `${aGrade(normGrade(m[0], type))} ${type}` });
+    }
+    for (const g of ['short', 'medium', 'long'].flatMap(k => goals[k] || []).map(goalInfo))
+      if (g.grade && !g.generic && t.toLowerCase().includes(g.name.toLowerCase())) found.push({ type: g.type, grade: g.grade, what: `${g.name} (${g.grade})` });
+    for (const f of found) {
+      const key = `${d.date}:${f.type}:${f.grade}`;
+      if (gradeIndex(f.grade, f.type) > gradeIndex(maxFor(f.type), f.type) && !dismissed.includes(key)) return { ...f, date: d.date, key };
+    }
+  }
+  return null;
+}
+let gradeUp = null;
 
 /* ---------- Render ---------- */
 const CLIMB_SHORT = { limit: 'limit', hangs: 'hangs', pickups: 'pickups', ancap: 'an cap', anpow: 'an pow', aeropow: 'aero pow', aerocap: 'aero cap', volume: 'volume', outdoor: 'outdoor', easy: 'easy climb' };
@@ -729,6 +859,18 @@ function render() {
   $('climbWhy').textContent = currentClimb.why;
   $('logClimb').textContent = currentClimb.log.activity === 'rest' ? 'Log rest day' : 'Log this session';
   $('fbLink').hidden = !currentClimb.fingerboard;
+  const ef = effectiveFocus(), steer = steeringGoals();
+  if (steer) {
+    const gapText = g => { const n = goalGap(g); return n == null ? '' : n <= 0 ? ', at your level' : `, ${n} grade${n > 1 ? 's' : ''} up`; };
+    const listText = steer.list.map(g => `${g.name} ${g.grade || ''}${gapText(g)}`).join('; ');
+    const focusName = { strength: 'bouldering', base: 'routes (base phase)', peak: 'routes (peak phase)', balanced: 'a mix of bouldering and routes' }[ef.focus];
+    $('climbGoals').innerHTML = `<b>${TIER_NAMES[steer.tier][0].toUpperCase() + TIER_NAMES[steer.tier].slice(1)} goals:</b> ${esc(listText)}.`
+      + (ef.auto ? ` Training is set for ${focusName} to match.` : '');
+    $('climbGoals').hidden = false;
+  } else $('climbGoals').hidden = true;
+  gradeUp = findGradeUp();
+  $('gradeNudge').hidden = !gradeUp;
+  if (gradeUp) $('gradeNudgeText').textContent = `On ${dayName(gradeUp.date)} ${dayNum(gradeUp.date)} you logged ${gradeUp.what}. Raise your max ${gradeUp.type} grade from ${maxFor(gradeUp.type)} to ${gradeUp.grade}?`;
   if (current.hard && currentClimb.hard && current.target === currentClimb.target)
     $('nextWhy').textContent += ' Climbing hard the same day? Climb first while you\'re fresh, or move this run to tomorrow.';
 
@@ -830,7 +972,7 @@ $('logForm').addEventListener('submit', async e => {
   $('saveLog').disabled = true; $('saveLog').textContent = 'Saving…';
   try {
     const data = await api({ action: 'log', date, text });
-    days = fillRange(data.days); store.set('days', days);
+    days = fillRange(data.days); store.set('days', days); takeGoals(data);
     $('logDialog').close(); render(); setStatus(`Saved to sheet for ${dayName(date)} ${dayNum(date)}`);
   } catch (err) {
     $('preview').textContent = `Not saved: ${err.message}`;
@@ -842,17 +984,37 @@ $('openSettings').onclick = () => {
   $('sUrl').value = settings.url; $('sToken').value = settings.token;
   $('s5k').value = settings.fiveK; $('sRuns').value = settings.runsPerWeek;
   $('sClimbDays').value = settings.climbDays; $('sFocus').value = settings.focus;
+  $('sBoulder').value = settings.boulderMax; $('sRoute').value = settings.routeMax;
+  const names = [...new Set(['short', 'medium', 'long'].flatMap(k => goals[k] || []))].map(goalInfo).filter(g => !g.generic);
+  $('sGoals').innerHTML = names.map(g => `<div class="goalrow" data-goal="${esc(g.name)}"><span>${esc(g.name)}</span>
+    <select aria-label="${esc(g.name)} type"><option value="">Type</option><option value="boulder"${g.type === 'boulder' ? ' selected' : ''}>Boulder</option><option value="route"${g.type === 'route' ? ' selected' : ''}>Route</option></select>
+    <input aria-label="${esc(g.name)} grade" placeholder="Grade" value="${esc(g.grade || '')}"></div>`).join('') || '<p class="settingsnote">No goals found in the sheet yet.</p>';
   $('settingsDialog').showModal();
 };
 $('cancelSettings').onclick = () => $('settingsDialog').close();
 $('settingsForm').addEventListener('submit', () => {
   Object.assign(settings, { url: $('sUrl').value.trim(), token: $('sToken').value.trim(),
     fiveK: $('s5k').value.trim() || '22:30', runsPerWeek: +$('sRuns').value,
-    climbDays: +$('sClimbDays').value, focus: $('sFocus').value });
+    climbDays: +$('sClimbDays').value, focus: $('sFocus').value,
+    boulderMax: normGrade($('sBoulder').value, 'boulder') || settings.boulderMax,
+    routeMax: normGrade($('sRoute').value, 'route') || settings.routeMax });
+  document.querySelectorAll('#sGoals .goalrow').forEach(row => {
+    const type = row.querySelector('select').value, grade = row.querySelector('input').value.trim();
+    settings.goalTags[row.dataset.goal.toLowerCase()] = { type, grade: type ? normGrade(grade, type) : grade };
+  });
   store.set('settings', settings); days = null; refresh();
 });
 
 /* ---------- Wiring ---------- */
+$('gradeYes').onclick = () => {
+  if (!gradeUp) return;
+  settings[gradeUp.type === 'route' ? 'routeMax' : 'boulderMax'] = gradeUp.grade; store.set('settings', settings);
+  setStatus(`Max ${gradeUp.type} grade is now ${gradeUp.grade}.`); render();
+};
+$('gradeNo').onclick = () => {
+  if (!gradeUp) return;
+  store.set('gradeDismissed', [...store.get('gradeDismissed', []), gradeUp.key].slice(-50)); render();
+};
 $('fab').onclick = () => openLog(todayIso());
 $('logNext').onclick = () => openLog(current.target, current.log);
 $('logClimb').onclick = () => openLog(currentClimb.target, currentClimb.log);
