@@ -49,6 +49,14 @@ header h1 { font: 700 1.6rem/1 var(--display); margin: 0; letter-spacing: 0.01em
 .nudge p { margin: 0 0 0.5rem; font-weight: 600; }
 .nudge.grade { border-left-color: var(--moss); }
 .nudge.review { border-left-color: var(--tarn); }
+.coach { margin: 0 0 1.5rem; padding: 0.9rem 1rem; border-radius: 12px; background: color-mix(in srgb, var(--tarn) 9%, var(--raised)); border: 1px solid color-mix(in srgb, var(--tarn) 25%, var(--line)); }
+.coach h3 { font-size: 1.1rem; margin: 0 0 0.4rem; color: var(--tarn); }
+.coach ul { margin: 0; padding: 0; list-style: none; }
+.coach li { font-size: 0.95rem; padding: 0.3rem 0 0.3rem 1rem; position: relative; }
+.coach li::before { content: ''; position: absolute; left: 0; top: 0.75rem; width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--tarn); }
+label.check { display: flex; gap: 0.6rem; align-items: center; color: var(--ink); font-size: 0.95rem; }
+label.check input { width: auto; margin: 0; }
+.goalitem.past { opacity: 0.6; }
 .topnav { display: flex; gap: 0.1rem; }
 .next.liftcard h2 { color: var(--tarn); font-size: 2.1rem; }
 .next.liftcard .primary { background: var(--tarn); }
@@ -155,6 +163,11 @@ textarea { min-height: 4.5rem; resize: vertical; }
   </header>
   <p class="status" id="status" role="status"></p>
 
+  <section class="coach" id="coach" hidden>
+    <h3>Your last month</h3>
+    <ul id="coachList"></ul>
+  </section>
+
   <section class="nudge review" id="reviewNudge" hidden>
     <p>New week. Take two minutes to look back at the last one?</p>
     <div class="chips"><button class="chip" id="startReview">Weekly review</button></div>
@@ -170,7 +183,7 @@ textarea { min-height: 4.5rem; resize: vertical; }
     <div class="chips" id="nudgeDays"></div>
   </section>
 
-  <section class="next" id="next" aria-live="polite">
+  <section class="next" id="next" aria-live="polite" hidden>
     <svg class="contours" viewBox="0 0 400 300" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
       <path d="M280 40c60 10 90 60 70 110s-80 70-130 50-60-80-30-120 50-45 90-40z"/>
       <path d="M275 70c40 6 60 40 46 74s-55 46-88 33-40-54-20-80 34-30 62-27z"/>
@@ -182,10 +195,11 @@ textarea { min-height: 4.5rem; resize: vertical; }
     <h2 id="nextTitle">Loading</h2>
     <p class="detail" id="nextDetail"></p>
     <p class="why" id="nextWhy"></p>
+    <p class="goals" id="runRace" hidden></p>
     <div class="cardactions"><button class="primary" id="logNext">Log this session</button></div>
   </section>
 
-  <section class="next climbcard" id="nextClimb" aria-live="polite">
+  <section class="next climbcard" id="nextClimb" aria-live="polite" hidden>
     <svg class="contours" viewBox="0 0 400 300" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
       <path d="M280 40c60 10 90 60 70 110s-80 70-130 50-60-80-30-120 50-45 90-40z"/>
       <path d="M275 70c40 6 60 40 46 74s-55 46-88 33-40-54-20-80 34-30 62-27z"/>
@@ -291,7 +305,9 @@ textarea { min-height: 4.5rem; resize: vertical; }
 
 <dialog id="goalsDialog" class="full">
   <div class="sheet">
-    <div class="sheethead"><h3>Goals</h3><button type="button" class="iconbtn" id="closeGoals">Close</button></div>
+    <div class="sheethead"><h3>Goals and races</h3><button type="button" class="iconbtn" id="closeGoals">Close</button></div>
+    <div id="raceList"></div>
+    <h4>Climbing goals</h4>
     <p class="settingsnote">Tap a goal to edit it, move it to another term, see every session on it, or mark it sent.</p>
     <div id="goalLists"></div>
   </div>
@@ -321,6 +337,30 @@ textarea { min-height: 4.5rem; resize: vertical; }
   </form>
 </dialog>
 
+<dialog id="raceDialog">
+  <form class="sheet" method="dialog" id="raceForm">
+    <h3 id="raceHeading">Race</h3>
+    <label for="rName">Name</label>
+    <input id="rName" placeholder="e.g. Curbar Commotion" autocomplete="off">
+    <div class="pair">
+      <div><label for="rDate">Date</label><input type="date" id="rDate"></div>
+      <div><label for="rKm">Distance (km)</label><input id="rKm" inputmode="decimal" placeholder="16.9"></div>
+    </div>
+    <div class="pair">
+      <div><label for="rAscent">Ascent (m)</label><input id="rAscent" inputmode="numeric" placeholder="0 if flat"></div>
+      <div><label for="rTarget">Target time (optional)</label><input id="rTarget" placeholder="1:40:00 or 45:00" autocomplete="off"></div>
+    </div>
+    <label class="check"><input type="checkbox" id="rMain"> Main race: training builds towards this one</label>
+    <p class="preview" id="rInfo"></p>
+    <p class="preview" id="rError"></p>
+    <div class="actions">
+      <button type="button" class="secondary" id="cancelRace">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+    <div class="actions" id="raceExtra"><button type="button" class="secondary" id="raceRemove">Remove</button></div>
+  </form>
+</dialog>
+
 <dialog id="reviewDialog" class="full">
   <div class="sheet">
     <div class="sheethead"><h3 id="reviewHeading">Last week</h3></div>
@@ -342,11 +382,11 @@ textarea { min-height: 4.5rem; resize: vertical; }
     <div class="pair">
       <div><label for="s5k">Current 5k time</label><input id="s5k" placeholder="23:30"></div>
       <div><label for="sRuns">Runs per week</label>
-        <select id="sRuns"><option>3</option><option selected>4</option><option>5</option></select></div>
+        <select id="sRuns"><option value="0">0 (off)</option><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option></select></div>
     </div>
     <div class="pair">
       <div><label for="sClimbDays">Climbing days per week</label>
-        <select id="sClimbDays"><option>2</option><option>3</option><option selected>4</option><option>5</option></select></div>
+        <select id="sClimbDays"><option value="0">0 (off)</option><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option></select></div>
       <div><label for="sFocus">Climbing focus</label>
         <select id="sFocus"><option value="auto">From my goals</option><option value="balanced">Balanced</option><option value="strength">Bouldering</option><option value="base">Routes: base phase</option><option value="peak">Routes: peak phase</option></select></div>
     </div>
@@ -356,8 +396,8 @@ textarea { min-height: 4.5rem; resize: vertical; }
     </div>
     <p class="settingsnote">What you'd expect to climb in a session now, not your all-time best. Sessions use these the way running uses your 5k time.</p>
     <label for="sLifts">Weights sessions per week</label>
-    <select id="sLifts"><option value="0">None (hide the weights card)</option><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select>
-    <p class="settingsnote">Everything except the link and token is saved in the sheet, so it carries over to a new phone.</p>
+    <select id="sLifts"><option value="0">0 (off)</option><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select>
+    <p class="settingsnote">0 turns off the coaching for that sport and hides its card. Everything except the link and token is saved in the sheet, so it carries over to a new phone.</p>
     <div class="actions">
       <button type="button" class="secondary" id="cancelSettings">Cancel</button>
       <button type="submit" class="primary">Save settings</button>
@@ -373,7 +413,7 @@ const store = {
 };
 const $ = id => document.getElementById(id);
 const settings = Object.assign({ url: '', token: '', fiveK: '22:30', runsPerWeek: 4, climbDays: 4, focus: 'auto',
-  boulderMax: '7C', routeMax: '7c+', weightsPerWeek: 2, reviewedWeek: '', dismissed: store.get('gradeDismissed', []), goalTags: {} },
+  boulderMax: '7C', routeMax: '7c+', weightsPerWeek: 2, reviewedWeek: '', dismissed: store.get('gradeDismissed', []), goalTags: {}, events: [] },
   store.get('settings', {}));
 if (!settings.goalsVersion) { settings.focus = 'auto'; settings.goalsVersion = 1; store.set('settings', settings); }   // goals now steer the focus
 if (settings.focus === 'project') settings.focus = 'base';   // "Route project" became the two route phases
@@ -571,6 +611,38 @@ function lowFeel(back) {
   return { date: d.date, why: c.feel ? `You rated ${when}'s session ${c.feel}/5.` : `You noted feeling tired ${when}.` };
 }
 
+/* ---------- Races ---------- */
+// settings.events holds races: { id, name, date, km, ascent, target, main }. They sync to the sheet with the other settings.
+function parseRaceTime(t, km) {
+  const s = String(t || '').trim();
+  if (!s) return null;
+  const p = s.split(':').map(Number);
+  if (p.some(n => isNaN(n))) return null;
+  if (p.length === 3) return p[0] * 3600 + p[1] * 60 + p[2];
+  if (p.length === 2) return km >= 15 && p[0] <= 6 ? p[0] * 3600 + p[1] * 60 : p[0] * 60 + p[1];   // "1:45" is h:mm for a long race
+  return null;
+}
+const fmtDur = secs => {
+  const s = Math.round(secs), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`;
+};
+const fmtPace = secsPerKm => { const s = Math.round(secsPerKm); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}/km`; };
+const isFell = e => (+e.ascent || 0) / Math.max(+e.km || 1, 1) >= 20;           // 20 m of climb per km or more
+// From your 5k: Riegel's formula, with each 100 m of ascent counted as 0.8 km of flat running.
+const predictRace = e => secsOf(settings.fiveK) * Math.pow(((+e.km) + (+e.ascent || 0) / 100 * 0.8) / 5, 1.06);
+const raceKind = e => isFell(e) ? 'fell' : +e.km <= 6 ? '5k' : +e.km <= 12 ? '10k' : +e.km <= 30 ? 'half' : 'marathon';
+const racePace = e => (parseRaceTime(e.target, +e.km) || predictRace(e)) / (+e.km);
+const upcomingRaces = from => (settings.events || []).filter(e => e.date >= from).sort((a, b) => a.date < b.date ? -1 : 1);
+const mainRace = from => { const up = upcomingRaces(from); return up.find(e => e.main) || up[0] || null; };
+const TAPER_DAYS = { '5k': 5, '10k': 7, half: 10, fell: 10, marathon: 14 };
+function racePhase(target) {
+  const main = mainRace(target);
+  if (!main) return { main: null, phase: null };
+  const daysTo = diffDays(main.date, target), kind = raceKind(main);
+  const phase = daysTo === 0 ? 'race' : daysTo <= TAPER_DAYS[kind] ? 'taper' : daysTo <= 42 ? 'build' : 'base';
+  return { main, daysTo, kind, phase, pace: racePace(main) };
+}
+
 /* ---------- Next running session ---------- */
 function suggest(days) {
   const { today, target, get, back } = lookBack(days, 60);
@@ -591,10 +663,25 @@ function suggest(days) {
   const lay = layoff(back, d => isRun(d) || d.c.football, hardLegs, [[28, 5, 3, 21, 35], [14, 3, 2, 14, 28], [10, 2, 0, 10, 10]]);
   const ranYesterday = isRun(yesterday) || yesterday.c.football;
   const rec = threeFullWeeks(get, target, hardLegs);
+  const rp = racePhase(target), main = rp.main;
+  const nextRace = upcomingRaces(addDays(target, 1))[0];
+  const daysToNext = nextRace ? diffDays(nextRace.date, target) : null;
 
+  // Race day
+  const raceToday = (settings.events || []).find(e => e.date === target);
+  if (raceToday) {
+    const km = +raceToday.km, t = parseRaceTime(raceToday.target, km), pred = predictRace(raceToday);
+    const plan = isFell(raceToday)
+      ? `Run the climbs by effort, not pace, and walk the steep ones if the people around you are. Save something for the descents.${t ? ` Target ${fmtDur(t)};` : ''} your 5k suggests about ${fmtDur(pred)}.`
+      : t ? `Target ${fmtDur(t)}, which is ${fmtPace(t / km)}. Run the first km a few seconds slower, then settle.${pred > t * 1.03 ? ` Your 5k suggests about ${fmtDur(pred)}, so it's ambitious: go out at ${fmtPace(pred / km)} and push on after halfway if it feels good.` : ''}`
+      : `Your 5k suggests about ${fmtDur(pred)} (${fmtPace(pred / km)}). Start a touch slower and build.`;
+    return S(`Race day: ${raceToday.name}`, `${plan} Warm up with 10–15 min easy and a few strides.`,
+      `${km} km${+raceToday.ascent ? ` with ${raceToday.ascent} m of ascent` : ''}. Good luck!${ill.ago === 1 ? ' You were ill yesterday: only race if you feel fine.' : ''}`,
+      { activity: 'run', kind: 'race', note: raceToday.name });
+  }
   if (ill.ago === 1)
     return S('Rest', 'No running with a fever, aches or anything on the chest. If it\'s only a head cold and you feel up to it, 20 min very easy is fine.', `You were ${ill.word} yesterday.`, restLog);
-  if (runs7.length >= settings.runsPerWeek)
+  if (runs7.length >= settings.runsPerWeek && daysToNext !== 1)
     return S('No run today', 'Climb, stretch or rest.', `You've already run ${runs7.length} times in the last 7 days.`, restLog);
 
   // Coming back from a break: easy runs first, a day apart, then hard sessions a step down.
@@ -620,8 +707,35 @@ function suggest(days) {
   const low = lowFeel(back);
   if (low)
     return S('Easy 30 min', `${p.easy}, or rest if you'd rather.`, `${low.why} Nothing hard until you feel better.`, easyLog);
+
+  // Around races: a shakeout the day before, easy days after (more after a longer race)
+  if (daysToNext === 1)
+    return S('Shakeout 20 min', `Very easy, ${p.easy}, with 4 × 20 s strides. Or rest, if that's what you'd normally do.`, `${nextRace.name} is tomorrow.`, easyLog);
+  const raceAgo = back.slice(0, 12).findIndex(d => d.c.kind === 'race');
+  if (raceAgo >= 0) {
+    const rd = back[raceAgo], ev = (settings.events || []).find(e => e.date === rd.date);
+    const km = rd.c.km || (ev && +ev.km) || 10, need = Math.max(2, Math.min(10, Math.round(km / 4)));
+    if (raceAgo + 1 <= need)
+      return S(raceAgo === 0 ? 'Rest or easy 20 min' : 'Easy 30 min', `${p.easy}.`,
+        `${raceAgo === 0 ? 'You raced yesterday' : `You raced ${raceAgo + 1} days ago`}. After ${km} km, give it ${need} easy days before anything hard.`, raceAgo === 0 ? restLog : easyLog);
+  }
   if (yesterday.c.legsHard)
     return S('Easy 30–40 min', `${p.easy}, flat or gently rolling.`, 'Yesterday was hard on the legs, so keep today easy.', easyLog);
+  if (daysToNext === 2 && nextRace !== main)
+    return S('Easy 30 min', `${p.easy}, with 4 × 20 s strides.`, `${nextRace.name} is in two days, so keep the legs fresh.`, easyLog);
+
+  // Taper for the main race: less running, a little intensity, fresh legs on the day.
+  if (rp.phase === 'taper') {
+    const fell = rp.kind === 'fell';
+    const sharpened = back.slice(0, Math.min(6, TAPER_DAYS[rp.kind])).some(d => isRun(d) && ['threshold', 'intervals', 'hills'].includes(d.c.kind));
+    if (rp.daysTo >= 3 && !sharpened && !back.slice(0, 2).some(hardLegs))
+      return S('Race sharpener', fell
+        ? '15 min easy, 5 × 60 s uphill at race effort, jog down, 10 min easy. Short and sharp: finish feeling fresher than you started.'
+        : `15 min easy, 4 × 3 min at race pace (${fmtPace(rp.pace)}) with 2 min jog, 10 min easy. Short: finish feeling fresh.`,
+        `${plural(rp.daysTo, 'day')} to ${main.name}. Tapering: less running, a little intensity, fresh legs on the day.`,
+        { activity: 'run', kind: fell ? 'hills' : 'intervals', note: 'race sharpener' });
+    return S('Easy 30 min', `${p.easy}, with 4 × 20 s strides.`, `${plural(rp.daysTo, 'day')} to ${main.name}. Tapering, so keep it short and easy.`, easyLog);
+  }
 
   // Step each session type up as you repeat it; step back when returning or in a recovery week.
   const reduced = lay.stage === 'reduced', recovery = rec.due;
@@ -631,27 +745,66 @@ function suggest(days) {
   if (recovery && rec.hardThisWeek >= 1)
     return S('Easy 30–40 min', `${p.easy}.`, 'You\'ve had three full weeks in a row, so this is a recovery week. The hard session is done; the rest is easy.', easyLog);
 
-  if (!kinds7.includes('threshold')) {
-    const reps = step(['3 × 8 min', '3 × 10 min', '3 × 12 min', '2 × 15 min', '2 × 20 min'], 'threshold');
-    return S('Threshold', `15 min easy, ${reps} at ${p.threshold} with 2 min jog, 10 min easy.`, `No threshold session in the last 7 days.${note}`, { activity: 'run', kind: 'threshold', note: reps });
-  }
+  // The week's key sessions. Without a race: threshold, a fast session, a long run.
+  // In the six weeks before the main race, the order (and with 1–2 runs a week, the choice) follows the race.
+  const build = rp.phase === 'build', short = rp.kind === '5k' || rp.kind === '10k';
+  const order = !build ? ['threshold', 'fast', 'long'] : short ? ['fast', 'threshold', 'long'] : rp.kind === 'fell' ? ['long', 'fast', 'threshold'] : ['long', 'threshold', 'fast'];
+  const n = settings.runsPerWeek;
+  // One run a week: alternate threshold and the long run, unless a race says otherwise
+  const lastKey = last42.find(d => isRun(d) && ['threshold', 'long'].includes(d.c.kind));
+  const plan = n >= 3 ? order : n === 2 ? (build ? order.slice(0, 2) : ['threshold', 'long'])
+    : [build ? order[0] : lastKey && lastKey.c.kind === 'threshold' ? 'long' : 'threshold'];
   const football7 = last7.some(d => d.c.football);
-  if (!kinds7.some(k => k === 'intervals' || k === 'hills' || k === 'race') && !football7) {
-    const lastFast = last42.find(d => d.c.kind === 'intervals' || d.c.kind === 'hills');
-    if (lastFast && lastFast.c.kind === 'intervals') {
-      const reps = step(['8 × 60 s uphill', '8 × 90 s uphill', '10 × 90 s uphill'], 'hills');
-      return S('Hill reps', `15 min easy, ${reps} at hard effort, jog back down, 10 min easy.`, `Alternating with intervals. Good for the fells too.${note}`, { activity: 'run', kind: 'hills', note: reps });
+  const done = {
+    threshold: kinds7.includes('threshold'),
+    fast: kinds7.some(k => ['intervals', 'hills', 'race'].includes(k)) || (football7 && !(build && short)),
+    // In a recovery week the long run steps aside, so the week's one hard session still comes
+    long: recovery || runs7.some(d => d.c.kind === 'long' || (d.c.kind === 'race' && (d.c.km || 0) >= 15))
+  };
+  const raceWhy = build ? ` ${Math.ceil(rp.daysTo / 7)} weeks to ${main.name}.` : '';
+
+  const sessions = {
+    threshold: () => {
+      if (build && rp.kind === 'marathon') {
+        const reps = step(['2 × 4 km', '3 × 4 km', '2 × 6 km', '3 × 5 km'], 'threshold');
+        return S('Marathon-pace tempo', `15 min easy, ${reps} at race pace (${fmtPace(rp.pace)}) with 3 min jog, 10 min easy.`, `Race-pace practice.${raceWhy}${note}`, { activity: 'run', kind: 'threshold', note: reps });
+      }
+      const reps = step(['3 × 8 min', '3 × 10 min', '3 × 12 min', '2 × 15 min', '2 × 20 min'], 'threshold');
+      return S('Threshold', `15 min easy, ${reps} at ${p.threshold} with 2 min jog, 10 min easy.`, `No threshold session in the last 7 days.${raceWhy}${note}`, { activity: 'run', kind: 'threshold', note: reps });
+    },
+    fast: () => {
+      if (build && short) {
+        const reps = rp.kind === '5k' ? step(['5 × 1 km', '6 × 1 km', '4 × 1.5 km', '3 × 2 km'], 'intervals') : step(['4 × 1.5 km', '4 × 2 km', '3 × 3 km'], 'intervals');
+        return S('Race-pace intervals', `15 min easy, ${reps} at race pace (${fmtPace(rp.pace)}) with 2 min jog, 10 min easy.`, `Getting used to race pace for ${main.name}.${raceWhy}${note}`, { activity: 'run', kind: 'intervals', note: reps });
+      }
+      const lastFast = last42.find(d => d.c.kind === 'intervals' || d.c.kind === 'hills');
+      if (rp.kind === 'fell' || (lastFast && lastFast.c.kind === 'intervals')) {
+        const reps = step(['8 × 60 s uphill', '8 × 90 s uphill', '10 × 90 s uphill', '6 × 3 min uphill'], 'hills');
+        return S('Hill reps', `15 min easy, ${reps} at hard effort, ${rp.kind === 'fell' ? 'jogging down briskly to practise descending' : 'jog back down'}, 10 min easy.`,
+          rp.kind === 'fell' ? `Climbing strength for ${main.name}.${raceWhy}${note}` : `Alternating with intervals. Good for the fells too.${note}`, { activity: 'run', kind: 'hills', note: reps });
+      }
+      const reps = step(['5 × 800 m', '5 × 1 km', '6 × 1 km', '4 × 1.5 km'], 'intervals');
+      return S('Intervals', `15 min easy, ${reps} at ${p.interval} with 2–3 min jog, 10 min easy.`, `No fast session in the last 7 days.${note}`, { activity: 'run', kind: 'intervals', note: reps });
+    },
+    long: () => {
+      if (recovery) return S('Easy 45 min', `${p.easy}.`, 'Recovery week, so a shorter run replaces the long run.', easyLog);
+      const raceMins = main ? predictRace(main) / 60 : 0;
+      const cap = !main ? 120 : short ? 90 : rp.kind === 'half' ? Math.min(130, Math.max(105, raceMins + 10))
+        : rp.kind === 'marathon' ? 180 : Math.min(180, Math.max(90, raceMins * 1.1));
+      // Build on the longest recent long run (or race), so a short race doesn't reset it
+      const longMins = last42.filter(d => d.c.kind === 'long' || d.c.kind === 'race').map(d => d.c.mins || (d.c.km ? d.c.km * p.easySec / 60 : 75));
+      const base = longMins.length ? Math.max(...longMins) : 65;
+      const mins = reduced ? 60 : Math.round(Math.min(cap, Math.max(75, base + 10)) / 5) * 5;
+      let detail = `All easy, ${p.easy}. Off-road with some climbing is ideal.`;
+      if (main && rp.kind === 'fell') {
+        const climb = Math.round((+main.ascent || 0) * Math.min(1, mins / raceMins) * 0.8 / 50) * 50;
+        detail = `All easy, off-road${climb ? `, with about ${climb} m of climbing` : ''}. Hike the steepest bits and practise running the descents.`;
+      } else if (build && (rp.kind === 'half' || rp.kind === 'marathon')) detail = `Easy, ${p.easy}, with the last 20 min at race pace (${fmtPace(rp.pace)}).`;
+      const toward = main && mins < Math.round(cap / 5) * 5 ? ` Building towards ${Math.round(cap / 5) * 5} min for ${main.name}.` : '';
+      return S(`Long run ${mins} min`, detail, `Quality sessions done this week; the long run is the missing piece.${toward}${reduced ? ' Kept to an hour while you build back.' : ''}`, { activity: 'run', kind: 'long' });
     }
-    const reps = step(['5 × 800 m', '5 × 1 km', '6 × 1 km', '4 × 1.5 km'], 'intervals');
-    return S('Intervals', `15 min easy, ${reps} at ${p.interval} with 2–3 min jog, 10 min easy.`, `No fast session in the last 7 days.${note}`, { activity: 'run', kind: 'intervals', note: reps });
-  }
-  if (!kinds7.includes('long')) {
-    if (recovery) return S('Easy 45 min', `${p.easy}.`, 'Recovery week, so a shorter run replaces the long run.', easyLog);
-    const lastLong = last42.find(d => d.c.kind === 'long' || d.c.kind === 'race');
-    const base = lastLong ? (lastLong.c.mins || (lastLong.c.km ? lastLong.c.km * p.easySec / 60 : 75)) : 65;
-    const mins = reduced ? 60 : Math.round(Math.min(120, Math.max(75, base + 10)) / 5) * 5;
-    return S(`Long run ${mins} min`, `All easy, ${p.easy}. Off-road with some climbing is ideal.`, `Quality sessions done this week; the long run is the missing piece.${reduced ? ' Kept to an hour while you build back.' : ''}`, { activity: 'run', kind: 'long' });
-  }
+  };
+  for (const k of plan) if (!done[k]) return sessions[k]();
   return S('Easy 40 min + strides', `${p.easy}, then 6 × 20 s relaxed strides.`, 'Key sessions are done for this week, so this is volume.', easyLog);
 }
 
@@ -789,7 +942,7 @@ function suggestClimb(days) {
     ];
     const [detail, ckind] = (lay.easyN === 1 ? [steady] : plan)[n - 1];
     return S(`Ease-back session ${n} of ${lay.easyN}`, detail,
-      `${brkWhy} Steady climbing for the first ${plural(lay.easyN, 'session')}, then hard sessions come back at reduced volume.`, { activity: 'climb', ckind });
+      `${brkWhy} ${lay.easyN === 1 ? 'Steady climbing for this first session back' : `Steady climbing for the first ${lay.easyN} sessions`}, then hard sessions come back at reduced volume.`, { activity: 'climb', ckind });
   }
 
   // High/low: a hard finger day is followed by a low day, so hard sessions sit 48 hours apart.
@@ -913,7 +1066,7 @@ const DEMO = [
   ['2026-09-22','pickups. 25 kgs 6 reps'],['2026-09-25','cycle'],['2026-09-26','run 6 k. x3 4 min threshold']
 ];
 const HISTORY_DAYS = 1500;                 // how far back to load (about four years)
-const SYNC_KEYS = ['fiveK', 'runsPerWeek', 'climbDays', 'focus', 'boulderMax', 'routeMax', 'weightsPerWeek', 'reviewedWeek', 'dismissed'];
+const SYNC_KEYS = ['fiveK', 'runsPerWeek', 'climbDays', 'focus', 'boulderMax', 'routeMax', 'weightsPerWeek', 'reviewedWeek', 'dismissed', 'events'];
 let days = store.get('days', null);
 let queue = store.get('queue', []);        // changes not yet confirmed by the sheet, oldest first
 const demo = () => !settings.url;
@@ -1078,6 +1231,115 @@ function findNudge() {
 }
 let nudgeNow = null;
 
+/* ---------- Coach: a look back over the last month ---------- */
+// Compares the last four weeks with the four before, sport by sport, and picks the three notes that matter most.
+// The wording varies from day to day but stays the same within a day.
+function coachNotes() {
+  const today = todayIso(), y = addDays(today, -1);
+  const byDate = Object.fromEntries(days.map(d => [d.date, d.text]));
+  const get = date => { const text = byDate[date] || ''; return { date, text, c: classify(text) }; };
+  const span = (from, n) => Array.from({ length: n }, (_, i) => get(addDays(from, -i)));   // newest first
+  // Counts back from today once something is logged today, otherwise from yesterday
+  const hist = span(byDate[today] ? today : y, 120), last28 = hist.slice(0, 28), prev28 = hist.slice(28, 56), last14 = hist.slice(0, 14);
+  const seed = [...today].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) >>> 0;
+  let salt = 0;
+  const pick = arr => arr[(seed + salt++ * 7) % arr.length];
+  const cap = s => s[0].toUpperCase() + s.slice(1);
+  const lc = s => s[0].toLowerCase() + s.slice(1);
+  const notes = [], add = (p, t, sport) => notes.push({ p, t, sport });
+
+  const ill = illness(hist);
+  const recentlyIll = ill.ago && ill.ago <= 14;
+  const cards = { run: current, climb: currentClimb, lift: currentLift };
+  const sports = [];
+  if (settings.runsPerWeek > 0) sports.push({ key: 'run', name: 'running', unit: 'run', is: d => d.c.tags.includes('run'), target: settings.runsPerWeek });
+  if (settings.climbDays > 0) sports.push({ key: 'climb', name: 'climbing', unit: 'climbing session', is: d => d.c.climb.length > 0, target: settings.climbDays });
+  if (settings.weightsPerWeek > 0) sports.push({ key: 'lift', name: 'weights', unit: 'weights session', is: d => d.c.tags.includes('weights'), target: settings.weightsPerWeek });
+
+  // Being ill explains a gap, so it comes first and the gap notes stay quiet.
+  if (recentlyIll) add(10, ill.ago <= 3
+    ? pick(['Look after yourself first. Training will still be here when you\'re well, and easing back in costs far less than pushing through.', 'Recovery is the training right now. The plan will ease you back in when you\'re clear.'])
+    : pick([`Being ill knocked out ${plural(ill.episode, 'day')}. Easing back in is the right call: steady sessions over the next fortnight matter more than any one hard one.`, `You're coming back from ${plural(ill.episode, 'day')} ill. Fitness comes back quickly; patience now saves a relapse.`]));
+
+  for (const s of sports) {
+    const n28 = last28.filter(s.is).length, np = prev28.filter(s.is).length;
+    const bar = Math.max(1, s.target - 1);                       // "on target" allows one short of your weekly number
+    const weeks = [0, 1, 2, 3].map(w => last28.slice(w * 7, w * 7 + 7).filter(s.is).length);
+    const hit = weeks.filter(n => n >= bar).length;
+    const lastI = hist.findIndex(s.is), ago = lastI < 0 ? null : lastI + 1;
+    const card = cards[s.key], todayCard = card && card.log && card.log.activity !== 'rest' ? card.title : null;
+    if (ago === null || ago >= 10) {
+      if (recentlyIll) continue;
+      const gap = ago === null ? `No ${s.name} logged in a while` : `${ago} days since your last ${s.unit}`;
+      add(9, `${gap}. ${todayCard
+        ? pick([`Today's the day to change that: ${lc(todayCard)} is all it takes.`, `Start small today with ${lc(todayCard)}, and build from there.`, `One session gets the ball rolling. Today's is ${lc(todayCard)}.`])
+        : 'Your next session gets it back on track.'}`, s.key);
+      continue;
+    }
+    if (hit === 4) add(7, pick([`Four weeks in a row at or near your ${s.name} target. That consistency is what actually moves the needle.`,
+      `${cap(s.name)} has been rock solid: on target four weeks running.`, `Four steady weeks of ${s.name}. Keep stacking them.`]), s.key);
+    else if (hit === 3) add(5, pick([`Three of the last four weeks on target for ${s.name}. One more steady week and it's a habit.`, `${cap(s.name)} is mostly on track: three of four weeks on target.`]), s.key);
+    if (np >= 4 && n28 >= np * 1.25) add(6, `${n28} ${s.unit}s in the last four weeks, up from ${np} the month before. You're building.`, s.key);
+    else if (np >= 4 && n28 <= np * 0.6 && !recentlyIll)
+      add(8, `${cap(s.name)} has dropped off: ${n28} in the last four weeks against ${np} the month before. ${todayCard ? `${todayCard} today is a good way back in.` : 'One good week turns it around.'}`, s.key);
+    else if (hit <= 1 && np < 4 && !recentlyIll)
+      add(4, `${plural(n28, s.unit)} in the last four weeks. Aim for ${plural(bar, 'session')} a week to start a run of steady weeks.`, s.key);
+  }
+
+  // Sends: the best news there is
+  const sends = hist.slice(0, 30).flatMap(d => (d.text.match(/^ticked .+$/gim) || []).map(t => ({ date: d.date, what: t.replace(/^ticked\s+/i, '').replace(/\s*\(.*\)$/, '') })));
+  if (sends.length && settings.climbDays > 0) add(11, pick([`You ticked ${sends[0].what} on ${dayName(sends[0].date)} ${dayNum(sends[0].date)}. Brilliant.`, `${sends[0].what}, ticked! All that board time paying off.`]), 'climb');
+
+  // Fresh and ready for a hard day
+  const freshCard = [current, currentClimb].find(c => c && c.hard && c.target === today);
+  if (freshCard && !lowFeel(hist) && !hist.slice(0, 2).some(d => d.c.legsHard || climbLoad(d.c) >= 3) && !recentlyIll)
+    add(7, pick([`You're well rested, so make today count: ${lc(freshCard.title)}.`, `Fresh legs and fingers. A good day for ${lc(freshCard.title)}.`, `Rested and ready: ${lc(freshCard.title)} is the one to nail today.`]));
+
+  // How sessions have felt
+  const tired = last14.filter(d => d.c.tired && !(d.c.feel >= 4)).length;
+  const feels = last14.map(d => d.c.feel).filter(Boolean), avg = feels.length ? feels.reduce((a, b) => a + b, 0) / feels.length : null;
+  if (tired >= 3) add(8, pick([`You've noted feeling tired ${tired} times in two weeks. An early night or an extra rest day might do more than another session.`, `Tiredness has come up ${tired} times lately. Sleep is training too.`]));
+  else if (feels.length >= 3 && avg <= 2.5) add(8, `Sessions have felt hard lately (${avg.toFixed(1)} out of 5 on average). A few easier days would help them feel good again.`);
+  else if (feels.length >= 3 && avg >= 4) add(5, pick([`Sessions have been feeling good: ${avg.toFixed(1)} out of 5 on average.`, `You're rating sessions ${avg.toFixed(1)} out of 5 lately. Good signs.`]));
+
+  // Races
+  if (settings.runsPerWeek > 0) {
+    const rp = racePhase(today);
+    if (rp.main && rp.daysTo > 0) {
+      if (rp.daysTo <= 7) add(9, pick([`${rp.main.name} in ${plural(rp.daysTo, 'day')}. The work's done; the job now is to arrive fresh.`, `${plural(rp.daysTo, 'day')} to ${rp.main.name}. Trust the training and keep it easy.`]), 'run');
+      else if (rp.phase === 'taper' || rp.phase === 'build') add(6, `${Math.ceil(rp.daysTo / 7)} weeks to ${rp.main.name}. ${rp.phase === 'taper' ? 'Taper time: less is more.' : pick(['This is when the race-specific work counts.', 'Every key session from here is money in the bank.'])}`, 'run');
+      else if (rp.daysTo <= 112) add(3, `${Math.ceil(rp.daysTo / 7)} weeks to ${rp.main.name}. Plenty of time to build a solid base.`, 'run');
+    }
+    const raced = hist.slice(0, 7).find(d => d.c.kind === 'race');
+    if (raced) {
+      const ev = (settings.events || []).find(e => e.date === raced.date);
+      add(8, `Well raced${ev ? ` at ${ev.name}` : ''}. A few easy days now, and the fitness from it sticks.`, 'run');
+    }
+    // Run distance this month against last month
+    const month = today.slice(0, 7), lastMonth = iso(new Date(fromIso(today).getFullYear(), fromIso(today).getMonth() - 1, 1)).slice(0, 7);
+    const kmIn = m => Math.round(days.filter(d => d.date.startsWith(m) && d.date < today).map(d => classify(d.text)).filter(c => c.tags.includes('run')).reduce((a, c) => a + (c.km || 0), 0));
+    const kmNow = kmIn(month), kmLast = kmIn(lastMonth);
+    if (kmLast >= 10 && kmNow > kmLast) add(6, `${kmNow} km run this month, already past last month's ${kmLast}.`, 'run');
+  }
+
+  // A climbing goal within one grade
+  if (settings.climbDays > 0) {
+    const steer = steeringGoals(), close = steer && steer.list.find(g => goalGap(g) === 1);
+    if (close) add(4, pick([`${close.name} is one grade above your max. Within reach.`, `${close.name} (${close.grade}) is just one grade up. Keep at it.`]), 'climb');
+  }
+
+  if (!notes.length) add(1, pick(['Every session you log sharpens the plan. Keep them coming.', 'Small, steady sessions add up. Today counts.']));
+  // Top three, but at most two about the same sport
+  notes.sort((a, b) => b.p - a.p);
+  const out = [], per = {};
+  for (const n of notes) {
+    if (n.sport && (per[n.sport] || 0) >= 2) continue;
+    out.push(n.t); per[n.sport] = (per[n.sport] || 0) + 1;
+    if (out.length === 3) break;
+  }
+  return out;
+}
+
 /* ---------- Render ---------- */
 const CLIMB_SHORT = { limit: 'limit', hangs: 'hangs', pickups: 'pickups', ancap: 'an cap', anpow: 'an pow', aeropow: 'aero pow', aerocap: 'aero cap', volume: 'volume', outdoor: 'outdoor', easy: 'easy climb' };
 function tagHtml(c) {
@@ -1123,16 +1385,33 @@ function render() {
     $('nudgeDays').innerHTML = recentGap.map(d => `<button class="chip" data-date="${d}">${dayName(d)} ${dayNum(d)}</button>`).join('');
   } else $('nudge').hidden = true;
 
+  // Coaching that's switched off still needs a placeholder for the other cards to look at
+  const off = () => ({ when: '', target: lookBack(days, 1).target, title: '', detail: '', why: '', log: { activity: 'rest' }, hard: false, off: true });
+
   // Running
-  current = suggest(days);
+  $('next').hidden = !(settings.runsPerWeek > 0);
+  current = settings.runsPerWeek > 0 ? suggest(days) : off();
   $('nextWhen').textContent = `Running · ${current.when}, ${dayName(current.target)} ${dayNum(current.target)}`;
   $('nextTitle').textContent = current.title;
   $('nextDetail').textContent = current.detail;
   $('nextWhy').textContent = current.why;
   $('logNext').textContent = current.log.activity === 'rest' ? 'Log rest day' : 'Log this session';
 
+  // The race this training is building towards
+  const rp = racePhase(today), others = upcomingRaces(today).filter(e => e !== rp.main);
+  $('runRace').hidden = !rp.main;
+  if (rp.main) {
+    const m = rp.main, t = parseRaceTime(m.target, +m.km), pred = predictRace(m);
+    const count = rp.daysTo === 0 ? 'today' : rp.daysTo < 14 ? `in ${plural(rp.daysTo, 'day')}` : `in ${Math.round(rp.daysTo / 7)} weeks`;
+    const phaseText = { race: 'Race day!', taper: 'Tapering.', build: 'Race-specific training.', base: 'Building your base.' }[rp.phase];
+    const timeText = t ? ` Target ${fmtDur(t)}; your 5k suggests ${fmtDur(pred)}.` : ` Your 5k suggests about ${fmtDur(pred)}.`;
+    $('runRace').innerHTML = `<b>${esc(m.name)}</b> · ${esc(String(m.km))} km${+m.ascent ? `, ${esc(String(m.ascent))} m` : ''} · ${dayName(m.date)} ${dayNum(m.date)}, ${count}. ${phaseText}${esc(timeText)}`
+      + (others.length ? ` Also: ${others.slice(0, 2).map(e => `${esc(e.name)} (${dayNum(e.date)})`).join(', ')}.` : '');
+  }
+
   // Climbing
-  currentClimb = suggestClimb(days);
+  $('nextClimb').hidden = !(settings.climbDays > 0);
+  currentClimb = settings.climbDays > 0 ? suggestClimb(days) : off();
   $('climbWhen').textContent = `Climbing · ${currentClimb.when}, ${dayName(currentClimb.target)} ${dayNum(currentClimb.target)}`;
   $('climbTitle').textContent = currentClimb.title;
   $('climbDetail').textContent = currentClimb.detail;
@@ -1153,6 +1432,7 @@ function render() {
 
   // Weights
   $('nextLift').hidden = !(settings.weightsPerWeek > 0);
+  currentLift = off();
   if (settings.weightsPerWeek > 0) {
     currentLift = suggestLift(days, current, currentClimb);
     $('liftWhen').textContent = `Weights · ${currentLift.when}, ${dayName(currentLift.target)} ${dayNum(currentLift.target)}`;
@@ -1161,6 +1441,11 @@ function render() {
     $('liftWhy').textContent = currentLift.why;
     $('logLift').hidden = currentLift.log.activity === 'rest';
   }
+
+  // Coach notes
+  const coach = coachNotes();
+  $('coach').hidden = !coach.length;
+  $('coachList').innerHTML = coach.map(t => `<li>${esc(t)}</li>`).join('');
 
   // Grade or 5k nudge
   nudgeNow = findNudge();
@@ -1180,7 +1465,7 @@ function render() {
       races: runs.filter(c => c.kind === 'race').length,
       football: cs.filter(c => c.football).length,
       climbs: cs.filter(c => c.climb.length).length,
-      ticks: ds.reduce((a, d) => a + (d.text.match(/\bticked\b/gi) || []).length, 0),
+      ticks: ds.reduce((a, d) => a + (d.text.match(/^ticked /gim) || []).length, 0),
       lifts: cs.filter(c => c.tags.includes('weights')).length,
       rides: cs.filter(c => c.tags.includes('cycle')).length
     };
@@ -1320,7 +1605,64 @@ $('hList').onclick = e => { const b = e.target.closest('[data-date]'); if (b) op
 
 /* ---------- Goals ---------- */
 let editingGoal = null, goalArmed = null;
+function renderRaces() {
+  const today = todayIso(), all = [...(settings.events || [])].sort((a, b) => a.date < b.date ? -1 : 1);
+  const up = all.filter(e => e.date >= today), past = all.filter(e => e.date < today).slice(-3).reverse(), main = mainRace(today);
+  const item = (e, isPast) => {
+    const d = diffDays(e.date, today), when = isPast ? 'done' : d === 0 ? 'today' : d < 14 ? `in ${plural(d, 'day')}` : `in ${Math.round(d / 7)} weeks`;
+    return `<button type="button" class="goalitem${isPast ? ' past' : ''}" data-race="${esc(e.id)}"><span>${e === main ? '★ ' : ''}${esc(e.name)}</span>
+      <small>${dayNum(e.date)} · ${esc(String(e.km))} km${+e.ascent ? `, ${esc(String(e.ascent))} m` : ''} · ${when}</small></button>`;
+  };
+  $('raceList').innerHTML = `<section class="tier"><h4>Races</h4><p class="settingsnote">${settings.runsPerWeek > 0 ? 'Running training builds towards the starred race; others get an easy day either side.' : 'Running coaching is off in Settings, so races are only listed.'}</p>
+    ${up.map(e => item(e, false)).join('') || '<p class="settingsnote">No races coming up.</p>'}${past.map(e => item(e, true)).join('')}
+    <button type="button" class="chip" id="addRace">+ Add a race</button></section>`;
+}
+let editingRace = null;
+function raceInfo() {
+  const km = parseFloat($('rKm').value), ascent = parseFloat($('rAscent').value) || 0;
+  if (!(km > 0)) { $('rInfo').textContent = ''; return; }
+  const e = { km, ascent, target: $('rTarget').value.trim() }, pred = predictRace(e), t = parseRaceTime(e.target, km);
+  const kind = raceKind(e);
+  $('rInfo').textContent = `Your 5k (${settings.fiveK}) suggests about ${fmtDur(pred)}${isFell(e) ? '' : ` (${fmtPace(pred / km)})`}.`
+    + (t ? ` Target ${fmtDur(t)}${isFell(e) ? '' : ` is ${fmtPace(t / km)}`}.` : '')
+    + ({ fell: ' Fell race: training adds hill reps and off-road long runs with climbing.', '5k': ' Training adds race-pace intervals.', '10k': ' Training adds race-pace intervals.', half: ' Long runs build up, finishing at race pace.', marathon: ' Long runs build towards three hours, with marathon-pace work.' })[kind];
+}
+function openRace(id) {
+  const e = (settings.events || []).find(x => x.id === id);
+  editingRace = e ? e.id : null;
+  $('raceHeading').textContent = e ? e.name : 'New race';
+  $('rName').value = e ? e.name : ''; $('rDate').value = e ? e.date : ''; $('rKm').value = e ? e.km : '';
+  $('rAscent').value = e && +e.ascent ? e.ascent : ''; $('rTarget').value = e ? e.target || '' : '';
+  $('rMain').checked = e ? !!e.main : !upcomingRaces(todayIso()).some(x => x.main);
+  $('raceExtra').hidden = !e; $('rError').textContent = ''; $('raceRemove').textContent = 'Remove';
+  raceInfo(); $('raceDialog').showModal();
+}
+$('raceList').onclick = ev => {
+  if (ev.target.closest('#addRace')) return openRace(null);
+  const b = ev.target.closest('[data-race]'); if (b) openRace(b.dataset.race);
+};
+$('raceForm').addEventListener('input', raceInfo);
+$('cancelRace').onclick = () => $('raceDialog').close();
+$('raceForm').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const name = $('rName').value.trim(), date = $('rDate').value, km = parseFloat($('rKm').value), ascent = Math.round(parseFloat($('rAscent').value) || 0);
+  const tRaw = $('rTarget').value.trim(), t = parseRaceTime(tRaw, km);
+  const err = !name ? 'Give the race a name.' : !date ? 'Pick the race date.' : !(km > 0) ? 'Add the distance in km.' : tRaw && !t ? 'Write the target as h:mm:ss or mm:ss.' : '';
+  if (err) { $('rError').textContent = err; return; }
+  let events = (settings.events || []).filter(x => x.id !== editingRace);
+  if ($('rMain').checked) events = events.map(x => ({ ...x, main: false }));
+  events.push({ id: editingRace || newId(), name, date, km, ascent, target: t ? fmtDur(t) : '', main: $('rMain').checked });
+  settings.events = events;
+  $('raceDialog').close(); saveSettings(); renderRaces();
+});
+$('raceRemove').onclick = () => {
+  if ($('raceRemove').textContent === 'Remove') { $('raceRemove').textContent = 'Tap again to remove'; return; }
+  settings.events = (settings.events || []).filter(x => x.id !== editingRace);
+  $('raceDialog').close(); saveSettings(); renderRaces();
+};
+
 function renderGoals() {
+  renderRaces();
   const tiers = [['short', 'Short-term', 'These steer your climbing training.'], ['medium', 'Medium-term', 'Take over when the short-term list is empty.'], ['long', 'Long-term', '']];
   $('goalLists').innerHTML = tiers.map(([k, title, note]) => {
     const items = (goals[k] || []).map((raw, i) => {
@@ -1402,20 +1744,24 @@ function buildReview() {
   let html = '';
 
   // Running
+  if (settings.runsPerWeek > 0) {
   const runs = week.filter(d => d.c.tags.includes('run'));
   const km = Math.round(runs.reduce((a, d) => a + (d.c.km || 0), 0) * 10) / 10;
   const kinds = runs.map(d => d.c.kind), football = week.some(d => d.c.football);
   html += `<section class="reviewsec"><h4>Running</h4><p>${plural(runs.length, 'run')}${km ? `, ${km} km logged` : ''}.</p><ul>
     ${yes(kinds.includes('threshold'), 'Threshold')}
     ${yes(kinds.some(k => ['intervals', 'hills', 'race'].includes(k)) || football, football && !kinds.some(k => ['intervals', 'hills', 'race'].includes(k)) ? 'Fast session (football)' : 'Fast session')}
-    ${yes(kinds.includes('long') || kinds.includes('race'), 'Long run')}</ul></section>`;
+    ${yes(kinds.includes('long') || kinds.includes('race'), 'Long run')}</ul>${(() => { const rp = racePhase(todayIso()); return rp.main ? `<p>${esc(rp.main.name)} is ${rp.daysTo === 0 ? 'today' : rp.daysTo < 14 ? `in ${plural(rp.daysTo, 'day')}` : `in ${Math.round(rp.daysTo / 7)} weeks`}.</p>` : ''; })()}</section>`;
+  }
 
   // Climbing, against this focus's weekly plan
+  if (settings.climbDays > 0) {
   const climbs = week.filter(d => d.c.climb.length);
   const focus = effectiveFocus().focus;
   const need = {}; CLIMB_PLANS[focus].forEach(([k, n]) => { need[k] = Math.max(need[k] || 0, n); });
   html += `<section class="reviewsec"><h4>Climbing</h4><p>${plural(climbs.length, 'day')} on the wall or board, ${plural(climbs.filter(d => climbLoad(d.c) >= 3).length, 'hard day')}.</p><ul>
     ${Object.entries(need).map(([k, n]) => { const done = week.filter(d => d.c.climb.includes(k)).length; return yes(done >= n, `${CLIMB_NAMES[k][0].toUpperCase() + CLIMB_NAMES[k].slice(1)}${n > 1 ? ` (${done} of ${n})` : ''}`); }).join('')}</ul></section>`;
+  }
 
   // Weights
   if (settings.weightsPerWeek > 0) {
@@ -1433,14 +1779,14 @@ function buildReview() {
   if (feels.length) notes.push(`Average feel ${(feels.reduce((a, b) => a + b, 0) / feels.length).toFixed(1)} out of 5.`);
   if (tired.length) notes.push(`You noted feeling tired on ${tired.join(', ')}.`);
   if (unlogged) notes.push(`${plural(unlogged, 'day')} with nothing logged. <button type="button" class="linkish" id="reviewFill">Fill them in</button>`);
-  const recRun = threeFullWeeks(get, mon, d => d.c.football || (d.c.tags.includes('run') && d.c.kind !== 'easy')).due;
-  const recClimb = threeFullWeeks(get, mon, d => climbLoad(d.c) >= 3).due;
+  const recRun = settings.runsPerWeek > 0 && threeFullWeeks(get, mon, d => d.c.football || (d.c.tags.includes('run') && d.c.kind !== 'easy')).due;
+  const recClimb = settings.climbDays > 0 && threeFullWeeks(get, mon, d => climbLoad(d.c) >= 3).due;
   if (recRun || recClimb) notes.push(`This week is a <b>recovery week</b> for ${recRun && recClimb ? 'running and climbing' : recRun ? 'running' : 'climbing'}: three full weeks in a row are done.`);
   if (notes.length) html += `<section class="reviewsec"><h4>Notes</h4>${notes.map(n => `<p>${n}</p>`).join('')}</section>`;
 
   // Goals
   const steer = steeringGoals();
-  html += `<section class="reviewsec"><h4>Goals</h4><p>${steer ? `${TIER_NAMES[steer.tier][0].toUpperCase() + TIER_NAMES[steer.tier].slice(1)}: ${steer.list.map(g => esc(`${g.name} ${g.grade || ''}`.trim())).join(', ')}.` : 'No goals with grades yet.'} Still the right ones for this week?</p></section>`;
+  if (settings.climbDays > 0) html += `<section class="reviewsec"><h4>Goals</h4><p>${steer ? `${TIER_NAMES[steer.tier][0].toUpperCase() + TIER_NAMES[steer.tier].slice(1)}: ${steer.list.map(g => esc(`${g.name} ${g.grade || ''}`.trim())).join(', ')}.` : 'No goals with grades yet.'} Still the right ones for this week?</p></section>`;
   return html;
 }
 $('startReview').onclick = () => {
