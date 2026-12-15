@@ -57,6 +57,15 @@ header h1 { font: 700 1.6rem/1 var(--display); margin: 0; letter-spacing: 0.01em
 label.check { display: flex; gap: 0.6rem; align-items: center; color: var(--ink); font-size: 0.95rem; }
 label.check input { width: auto; margin: 0; }
 .goalitem.past { opacity: 0.6; }
+.weekahead { margin-bottom: 1.8rem; }
+.weekahead ol.log li { grid-template-columns: 5.2rem 1fr; }
+.wkbody { display: flex; flex-direction: column; gap: 0.15rem; }
+.wk { font-size: 0.92rem; display: flex; align-items: center; gap: 0.45rem; }
+.wk.done, .wk.busy { color: var(--grit); }
+.wk.busy { font-style: italic; }
+.dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; flex: none; }
+.dot.run { background: var(--heather); } .dot.climb { background: var(--moss); } .dot.lift { background: var(--tarn); }
+.awaychips { margin-top: 0.6rem; align-items: center; }
 .topnav { display: flex; gap: 0.1rem; }
 .next.liftcard h2 { color: var(--tarn); font-size: 2.1rem; }
 .next.liftcard .primary { background: var(--tarn); }
@@ -226,6 +235,12 @@ textarea { min-height: 4.5rem; resize: vertical; }
     <div class="cardactions"><button class="primary" id="logLift">Log this session</button></div>
   </section>
 
+  <section class="weekahead" aria-label="The next 7 days">
+    <div class="statshead"><h3>Week ahead</h3><span>tap a day for details or to mark it busy</span></div>
+    <ol class="log" id="weekList"></ol>
+    <div class="chips awaychips"><button type="button" class="chip" id="addAway">+ Add time away</button><span id="awayList" class="chips"></span></div>
+  </section>
+
   <div class="statshead"><h3>Last 12 months</h3><span>this week underneath</span></div>
   <section class="week" id="week" aria-label="Totals for the last 12 months and this week"></section>
 
@@ -337,6 +352,30 @@ textarea { min-height: 4.5rem; resize: vertical; }
   </form>
 </dialog>
 
+<dialog id="dayDialog">
+  <div class="sheet">
+    <div class="sheethead"><h3 id="dayHeading">Day</h3><button type="button" class="iconbtn" id="closeDay">Close</button></div>
+    <div id="dayBody"></div>
+    <div class="actions"><button type="button" class="secondary" id="dayBusy">Mark as busy</button></div>
+  </div>
+</dialog>
+
+<dialog id="awayDialog">
+  <form class="sheet" method="dialog" id="awayForm">
+    <h3>Time away</h3>
+    <p class="settingsnote">Holidays, work trips, a busy weekend: no training is planned on these days.</p>
+    <div class="pair">
+      <div><label for="awayFrom">First day</label><input type="date" id="awayFrom"></div>
+      <div><label for="awayTo">Last day</label><input type="date" id="awayTo"></div>
+    </div>
+    <p class="preview" id="awayError"></p>
+    <div class="actions">
+      <button type="button" class="secondary" id="cancelAway">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="raceDialog">
   <form class="sheet" method="dialog" id="raceForm">
     <h3 id="raceHeading">Race</h3>
@@ -413,7 +452,7 @@ const store = {
 };
 const $ = id => document.getElementById(id);
 const settings = Object.assign({ url: '', token: '', fiveK: '22:30', runsPerWeek: 4, climbDays: 4, focus: 'auto',
-  boulderMax: '7C', routeMax: '7c+', weightsPerWeek: 2, reviewedWeek: '', dismissed: store.get('gradeDismissed', []), goalTags: {}, events: [] },
+  boulderMax: '7C', routeMax: '7c+', weightsPerWeek: 2, reviewedWeek: '', dismissed: store.get('gradeDismissed', []), goalTags: {}, events: [], busy: [] },
   store.get('settings', {}));
 if (!settings.goalsVersion) { settings.focus = 'auto'; settings.goalsVersion = 1; store.set('settings', settings); }   // goals now steer the focus
 if (settings.focus === 'project') settings.focus = 'base';   // "Route project" became the two route phases
@@ -423,7 +462,8 @@ const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')
 const fromIso = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
 const addDays = (s, n) => { const d = fromIso(s); d.setDate(d.getDate() + n); return iso(d); };
 const diffDays = (a, b) => Math.round((fromIso(a) - fromIso(b)) / 864e5);
-const todayIso = () => iso(new Date());
+let simToday = null;                                 // set while planning the week ahead
+const todayIso = () => simToday || iso(new Date());
 const dayName = s => fromIso(s).toLocaleDateString('en-GB', { weekday: 'short' });
 const dayNum = s => fromIso(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
@@ -502,7 +542,13 @@ const climbLoad = c => Math.max(0, ...c.climb.map(k => CLIMB_LOAD[k] || 1));
 const onWall = c => c.climb.some(k => k !== 'hangs' && k !== 'pickups');
 
 /* Split multi-activity days ("cycle 24 km\nAlso ran 5 km") and merge, keeping run details from the run part. */
+const classifyCache = new Map();
 function classify(text) {
+  const key = text || '';
+  if (!classifyCache.has(key)) { if (classifyCache.size > 5000) classifyCache.clear(); classifyCache.set(key, classifyText(key)); }
+  return classifyCache.get(key);
+}
+function classifyText(text) {
   const t = (text || '').toLowerCase();
   const out = { tags: [], km: null, mins: null, kind: null, legsHard: false, football: false, climb: [], unwell: false, feel: null, tired: false };
   if (!t.trim()) return out;
@@ -599,6 +645,9 @@ function threeFullWeeks(get, target, isHardDay) {
 }
 
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+// Days marked busy or away: no training, and the plan works around them
+const isBusy = d => (settings.busy || []).includes(d);
+const busyCard = (S, sport) => S('Busy day', `No ${sport} today.`, 'You marked this day as busy. The plan fits the week\'s key sessions around it.', { activity: 'rest' });
 
 // The most recent logged day in the last two: a feel of 1-2 (or 3 with "tired" in the notes),
 // or tiredness words with no rating, means nothing hard next. A 4 or 5 overrides the words.
@@ -679,6 +728,7 @@ function suggest(days) {
       `${km} km${+raceToday.ascent ? ` with ${raceToday.ascent} m of ascent` : ''}. Good luck!${ill.ago === 1 ? ' You were ill yesterday: only race if you feel fine.' : ''}`,
       { activity: 'run', kind: 'race', note: raceToday.name });
   }
+  if (isBusy(target)) return busyCard(S, 'run');
   if (ill.ago === 1)
     return S('Rest', 'No running with a fever, aches or anything on the chest. If it\'s only a head cold and you feel up to it, 20 min very easy is fine.', `You were ${ill.word} yesterday.`, restLog);
   if (runs7.length >= settings.runsPerWeek && daysToNext !== 1)
@@ -910,6 +960,7 @@ function suggestClimb(days) {
   const lay = layoff(back, d => onWall(d.c), d => climbLoad(d.c) >= 2, [[28, 3, 3, 21, 35], [14, 2, 2, 14, 28], [10, 1, 1, 10, 21]]);
   const rec = threeFullWeeks(get, target, d => climbLoad(d.c) >= 3);
 
+  if (isBusy(target)) return busyCard(S, 'climbing');
   if (last7.slice(0, 3).some(d => /injur|pulley|tweak|tendon|elbow|shoulder|wrist/.test((d.text || '').toLowerCase())))
     return S('Rest the injury', 'No hard pulling. Gentle mobility only, and see a physio if a finger or elbow isn\'t improving.', 'An injury or niggle is logged in the last 3 days.', restLog);
   if (ill.ago === 1)
@@ -1041,6 +1092,7 @@ function suggestLift(days, run, climb) {
   const lifted = d => d.c.tags.includes('weights');
   const n7 = back.slice(0, 7).filter(lifted).length, goal = settings.weightsPerWeek;
   const ill = illness(back), low = lowFeel(back);
+  if (isBusy(target)) return busyCard(S, 'weights');
   if (n7 >= goal) return S('No weights today', 'Done for the week.', `${plural(n7, 'session')} in the last 7 days, against your ${goal}.`, restLog);
   if (lifted(back[0])) return S('No weights today', 'Leave at least a day between sessions.', 'You lifted yesterday.', restLog);
   if (ill.ago === 1 || ill.gate) return S('No weights today', 'Strength work can wait until you\'re clear of being ill.', `You were ${ill.word} ${plural(ill.ago, 'day')} ago.`, restLog);
@@ -1058,6 +1110,101 @@ function suggestLift(days, run, climb) {
   return S(type === 'full' ? 'Full body' : 'Upper body', detail, `${n7} of ${goal} this week. ${fit}${legs}`, { activity: 'weights', lkind: type });
 }
 
+/* ---------- Week ahead ---------- */
+// What you'd log if you did the card's session, so the next day's plan builds on it.
+function plannedText(card, sport) {
+  const l = card && card.log;
+  if (!l || l.activity === 'rest') return '';
+  if (sport === 'run') {
+    if (l.kind === 'race') { const ev = (settings.events || []).find(e => e.date === card.target); return `run ${ev ? ev.km + 'k ' : ''}race - ${l.note || ''}`; }
+    if (l.kind === 'long') { const m = card.title.match(/\d+/); return `run long${m ? ` - ${m[0]} min` : ''}`; }
+    return `run ${l.kind}${l.note ? ' - ' + l.note : ''}`;
+  }
+  if (sport === 'climb') return `${CLIMB_TEXT[l.ckind] || 'climb'}${l.note ? ' - ' + l.note : ''}`;
+  return LIFT_TEXT[l.lkind] || 'weights';
+}
+const offCard = ds => ({ when: '', target: lookBack(ds, 1).target, title: '', detail: '', why: '', log: { activity: 'rest' }, hard: false, off: true });
+function weekAhead() {
+  const real = todayIso(), todayEntry = days.find(d => d.date === real), rows = [];
+  const sim = days.map(d => ({ date: d.date, text: d.text }));
+  if (todayEntry && todayEntry.text) rows.push({ date: real, done: todayEntry.text });
+  let date = rows.length ? addDays(real, 1) : real;
+  try {
+    while (rows.length < 7) {
+      simToday = date;
+      const ds = sim.some(d => d.date === date) ? sim : [...sim, { date, text: '' }];
+      const run = settings.runsPerWeek > 0 ? suggest(ds) : offCard(ds);
+      const climb = settings.climbDays > 0 ? suggestClimb(ds) : offCard(ds);
+      const lift = settings.weightsPerWeek > 0 ? suggestLift(ds, run, climb) : offCard(ds);
+      const text = [plannedText(run, 'run'), plannedText(climb, 'climb'), plannedText(lift, 'lift')].filter(Boolean).join('\n');
+      const slot = sim.find(d => d.date === date);
+      if (slot) slot.text = text; else sim.push({ date, text });
+      rows.push({ date, busy: isBusy(date), run, climb, lift });
+      date = addDays(date, 1);
+    }
+  } finally { simToday = null; }
+  return rows;
+}
+let weekRows = [];
+function renderWeek() {
+  weekRows = weekAhead();
+  const today = todayIso();
+  const line = (card, cls) => card && !card.off && card.log.activity !== 'rest' ? `<span class="wk"><i class="dot ${cls}"></i>${esc(card.title)}</span>` : '';
+  $('weekList').innerHTML = weekRows.map(r => {
+    const label = r.date === today ? 'Today' : r.date === addDays(today, 1) ? 'Tomorrow' : dayName(r.date);
+    const body = r.done ? `<span class="wk done">Logged: ${esc(r.done.split('\n').join(' · '))}</span>`
+      : r.busy ? '<span class="wk busy">Busy: no training</span>'
+      : [line(r.run, 'run'), line(r.climb, 'climb'), line(r.lift, 'lift')].join('') || '<span class="wk busy">Rest day</span>';
+    return `<li><button class="row" data-day="${r.date}"><span class="day"><b>${label}</b>${dayNum(r.date)}</span><span class="wkbody">${body}</span></button></li>`;
+  }).join('');
+  // Busy days further ahead, grouped into ranges
+  const ahead = (settings.busy || []).filter(d => d > (weekRows[weekRows.length - 1] || {}).date).sort();
+  const ranges = [];
+  ahead.forEach(d => { const r = ranges[ranges.length - 1]; if (r && addDays(r.to, 1) === d) r.to = d; else ranges.push({ from: d, to: d }); });
+  $('awayList').innerHTML = ranges.map(r => `<button type="button" class="chip" data-from="${r.from}" data-to="${r.to}">Away ${dayNum(r.from)}${r.to !== r.from ? `–${dayNum(r.to)}` : ''} ✕</button>`).join('');
+}
+function openDay(date) {
+  const r = weekRows.find(x => x.date === date);
+  if (!r) return;
+  if (r.done) return openLog(date);
+  $('dayHeading').textContent = `${date === todayIso() ? 'Today' : dayName(date)} ${dayNum(date)}`;
+  const block = (card, name) => card && !card.off && card.log.activity !== 'rest'
+    ? `<section class="reviewsec"><h4>${name}: ${esc(card.title)}</h4><p>${esc(card.detail)}</p><p class="settingsnote">${esc(card.why)}</p></section>` : '';
+  $('dayBody').innerHTML = r.busy ? '<p>Marked as busy, so nothing is planned. The key sessions move to the days around it.</p>'
+    : ([block(r.run, 'Running'), block(r.climb, 'Climbing'), block(r.lift, 'Weights')].join('') || '<p>A rest day.</p>')
+      + '<p class="settingsnote">Later days assume you do the sessions before them, so they shift as you log what you actually did.</p>';
+  $('dayBusy').textContent = r.busy ? 'I can train this day' : 'Mark as busy';
+  $('dayBusy').dataset.date = date;
+  $('dayDialog').showModal();
+}
+function setBusy(dates, on) {
+  const keep = addDays(todayIso(), -60);                 // forget busy days older than two months
+  const set = new Set((settings.busy || []).filter(d => d >= keep));
+  dates.forEach(d => on ? set.add(d) : set.delete(d));
+  settings.busy = [...set].sort();
+  saveSettings();
+}
+$('weekList').onclick = e => { const b = e.target.closest('[data-day]'); if (b) openDay(b.dataset.day); };
+$('dayBusy').onclick = () => { const d = $('dayBusy').dataset.date; setBusy([d], !isBusy(d)); $('dayDialog').close(); };
+$('closeDay').onclick = () => $('dayDialog').close();
+$('addAway').onclick = () => { $('awayFrom').value = ''; $('awayTo').value = ''; $('awayError').textContent = ''; $('awayDialog').showModal(); };
+$('cancelAway').onclick = () => $('awayDialog').close();
+$('awayForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const from = $('awayFrom').value, to = $('awayTo').value || from;
+  if (!from) { $('awayError').textContent = 'Pick the first day.'; return; }
+  if (to < from) { $('awayError').textContent = 'The last day is before the first.'; return; }
+  const n = diffDays(to, from) + 1;
+  if (n > 60) { $('awayError').textContent = 'That\'s more than 60 days. Add it in shorter blocks.'; return; }
+  setBusy(Array.from({ length: n }, (_, i) => addDays(from, i)), true);
+  $('awayDialog').close();
+});
+$('awayList').onclick = e => {
+  const b = e.target.closest('[data-from]'); if (!b) return;
+  const n = diffDays(b.dataset.to, b.dataset.from) + 1;
+  setBusy(Array.from({ length: n }, (_, i) => addDays(b.dataset.from, i)), false);
+};
+
 /* ---------- Data: everything goes through a queue so it works offline ---------- */
 const DEMO = [
   ['2026-09-07','Cycle to work'],['2026-09-09','cycle to work. pickups 12 sets with 25kg'],['2026-09-11','cycle to work'],
@@ -1066,7 +1213,7 @@ const DEMO = [
   ['2026-09-22','pickups. 25 kgs 6 reps'],['2026-09-25','cycle'],['2026-09-26','run 6 k. x3 4 min threshold']
 ];
 const HISTORY_DAYS = 1500;                 // how far back to load (about four years)
-const SYNC_KEYS = ['fiveK', 'runsPerWeek', 'climbDays', 'focus', 'boulderMax', 'routeMax', 'weightsPerWeek', 'reviewedWeek', 'dismissed', 'events'];
+const SYNC_KEYS = ['fiveK', 'runsPerWeek', 'climbDays', 'focus', 'boulderMax', 'routeMax', 'weightsPerWeek', 'reviewedWeek', 'dismissed', 'events', 'busy'];
 let days = store.get('days', null);
 let queue = store.get('queue', []);        // changes not yet confirmed by the sheet, oldest first
 const demo = () => !settings.url;
@@ -1257,6 +1404,12 @@ function coachNotes() {
   if (settings.weightsPerWeek > 0) sports.push({ key: 'lift', name: 'weights', unit: 'weights session', is: d => d.c.tags.includes('weights'), target: settings.weightsPerWeek });
 
   // Being ill explains a gap, so it comes first and the gap notes stay quiet.
+  const away = hist.slice(0, 14).filter(d => isBusy(d.date)).length;
+  if (away >= 3 && !recentlyIll) {
+    const first = [current, currentClimb].find(c => c && !c.off && c.log.activity !== 'rest');
+    add(9, pick([`Welcome back from ${plural(away, 'day')} away. ${first ? `${first.title} is a good way back in.` : 'Ease back in and the routine returns quickly.'}`,
+      `${plural(away, 'day')} away is a proper break, not lost fitness. ${first ? `Start with ${lc(first.title)}.` : 'Pick things up gently.'}`]));
+  }
   if (recentlyIll) add(10, ill.ago <= 3
     ? pick(['Look after yourself first. Training will still be here when you\'re well, and easing back in costs far less than pushing through.', 'Recovery is the training right now. The plan will ease you back in when you\'re clear.'])
     : pick([`Being ill knocked out ${plural(ill.episode, 'day')}. Easing back in is the right call: steady sessions over the next fortnight matter more than any one hard one.`, `You're coming back from ${plural(ill.episode, 'day')} ill. Fitness comes back quickly; patience now saves a relapse.`]));
@@ -1269,7 +1422,7 @@ function coachNotes() {
     const lastI = hist.findIndex(s.is), ago = lastI < 0 ? null : lastI + 1;
     const card = cards[s.key], todayCard = card && card.log && card.log.activity !== 'rest' ? card.title : null;
     if (ago === null || ago >= 10) {
-      if (recentlyIll) continue;
+      if (recentlyIll || away >= 3) continue;
       const gap = ago === null ? `No ${s.name} logged in a while` : `${ago} days since your last ${s.unit}`;
       add(9, `${gap}. ${todayCard
         ? pick([`Today's the day to change that: ${lc(todayCard)} is all it takes.`, `Start small today with ${lc(todayCard)}, and build from there.`, `One session gets the ball rolling. Today's is ${lc(todayCard)}.`])
@@ -1374,19 +1527,19 @@ function render() {
 
   // Nudge: empty days since the last entry (up to yesterday), max 7
   const gapDays = [];
-  if (last) for (let d = addDays(last, 1); d < today && gapDays.length < 7; d = addDays(d, 1)) gapDays.push(d);
+  if (last) for (let d = addDays(last, 1); d < today && gapDays.length < 7; d = addDays(d, 1)) if (!isBusy(d)) gapDays.push(d);
   const gap = last ? diffDays(today, last) : null;
   if (gapDays.length) {
     $('nudge').hidden = false;
     $('nudgeText').textContent = gap > 7
       ? `Nothing logged since ${dayName(last)} ${dayNum(last)}. Fill in what you remember.`
       : `${plural(gapDays.length, 'day')} not logged. Tap one to fill it in.`;
-    const recentGap = gap > 7 ? Array.from({ length: 7 }, (_, i) => addDays(today, -(7 - i))) : gapDays;
+    const recentGap = gap > 7 ? Array.from({ length: 7 }, (_, i) => addDays(today, -(7 - i))).filter(d => !isBusy(d)) : gapDays;
     $('nudgeDays').innerHTML = recentGap.map(d => `<button class="chip" data-date="${d}">${dayName(d)} ${dayNum(d)}</button>`).join('');
   } else $('nudge').hidden = true;
 
   // Coaching that's switched off still needs a placeholder for the other cards to look at
-  const off = () => ({ when: '', target: lookBack(days, 1).target, title: '', detail: '', why: '', log: { activity: 'rest' }, hard: false, off: true });
+  const off = () => offCard(days);
 
   // Running
   $('next').hidden = !(settings.runsPerWeek > 0);
@@ -1441,6 +1594,9 @@ function render() {
     $('liftWhy').textContent = currentLift.why;
     $('logLift').hidden = currentLift.log.activity === 'rest';
   }
+
+  // Week ahead
+  renderWeek();
 
   // Coach notes
   const coach = coachNotes();
@@ -1773,7 +1929,7 @@ function buildReview() {
   const ticks = week.flatMap(d => (d.text.match(/ticked[^\n]*/gi) || []).map(t => `${dayName(d.date)}: ${t}`));
   const feels = week.map(d => d.c.feel).filter(Boolean);
   const tired = week.filter(d => d.c.tired && !(d.c.feel >= 4)).map(d => dayName(d.date));
-  const unlogged = week.filter(d => !d.text).length;
+  const unlogged = week.filter(d => !d.text && !isBusy(d.date)).length;
   const notes = [];
   if (ticks.length) notes.push(`<b>Sent:</b> ${ticks.map(esc).join('; ')}.`);
   if (feels.length) notes.push(`Average feel ${(feels.reduce((a, b) => a + b, 0) / feels.length).toFixed(1)} out of 5.`);
@@ -1798,7 +1954,7 @@ $('startReview').onclick = () => {
 $('reviewBody').onclick = e => {
   if (e.target.id !== 'reviewFill') return;
   const start = addDays(weekMonday(todayIso()), -7);
-  const first = Array.from({ length: 7 }, (_, i) => addDays(start, i)).find(d => !(days.find(x => x.date === d) || {}).text);
+  const first = Array.from({ length: 7 }, (_, i) => addDays(start, i)).find(d => !isBusy(d) && !(days.find(x => x.date === d) || {}).text);
   if (first) openLog(first);
 };
 $('reviewGoals').onclick = () => { renderGoals(); $('goalsDialog').showModal(); };
