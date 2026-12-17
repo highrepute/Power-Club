@@ -1124,17 +1124,39 @@ function plannedText(card, sport) {
   return LIFT_TEXT[l.lkind] || 'weights';
 }
 const offCard = ds => ({ when: '', target: lookBack(ds, 1).target, title: '', detail: '', why: '', log: { activity: 'rest' }, hard: false, off: true });
-function weekAhead() {
+
+// When both cards plan a session, give the day to one sport so running and climbing alternate.
+// The sport done yesterday waits; otherwise the one that has waited longest for its turn goes first.
+// If the week has more sessions than free days, a double day is allowed once the other sport is overdue.
+function alternate(run, climb, ds) {
+  const isSession = c => c && !c.off && c.log.activity !== 'rest';
+  if (!isSession(run) || !isSession(climb)) return { run, climb };
+  const { target, back } = lookBack(ds, 21);
+  const since = is => { const i = back.findIndex(is); return i < 0 ? 21 : i + 1; };
+  const rs = since(d => d.c.tags.includes('run') || d.c.football), cs = since(d => d.c.climb.length > 0);
+  const rDue = rs * settings.runsPerWeek / 7, cDue = cs * settings.climbDays / 7;   // 1 = exactly on schedule
+  let keep = run.log.kind === 'race' ? 'run'
+    : rs === 1 && cs > 1 ? 'climb' : cs === 1 && rs > 1 ? 'run' : rDue >= cDue ? 'run' : 'climb';
+  const free = Array.from({ length: 7 }, (_, i) => addDays(target, i)).filter(d => !isBusy(d)).length;
+  const crowded = settings.runsPerWeek + settings.climbDays > free;
+  if (run.log.kind !== 'race' && crowded && (keep === 'run' ? cDue : rDue) >= 1.3) return { run, climb };
+  const rest = (c, title, other) => ({ ...c, title, hard: false, log: { activity: 'rest' }, deferred: true,
+    detail: `No ${other === 'run' ? 'climbing' : 'run'} today. Alternating running and climbing gives each a fresher day.`,
+    why: `${c.title} moves to your next ${other === 'run' ? 'climbing' : 'running'} day.` });
+  return keep === 'run'
+    ? { run, climb: run.log.kind === 'race' ? { ...rest(climb, 'Race day', 'run'), detail: 'No climbing today: save it all for the race.', why: 'Climbing picks up again after a couple of easy days.' } : rest(climb, 'Running day', 'run') }
+    : { run: rest(run, 'Climbing day', 'climb'), climb };
+}
+function weekAhead(n = 7) {
   const real = todayIso(), todayEntry = days.find(d => d.date === real), rows = [];
   const sim = days.map(d => ({ date: d.date, text: d.text }));
   if (todayEntry && todayEntry.text) rows.push({ date: real, done: todayEntry.text });
   let date = rows.length ? addDays(real, 1) : real;
   try {
-    while (rows.length < 7) {
+    while (rows.length < n) {
       simToday = date;
       const ds = sim.some(d => d.date === date) ? sim : [...sim, { date, text: '' }];
-      const run = settings.runsPerWeek > 0 ? suggest(ds) : offCard(ds);
-      const climb = settings.climbDays > 0 ? suggestClimb(ds) : offCard(ds);
+      const { run, climb } = alternate(settings.runsPerWeek > 0 ? suggest(ds) : offCard(ds), settings.climbDays > 0 ? suggestClimb(ds) : offCard(ds), ds);
       const lift = settings.weightsPerWeek > 0 ? suggestLift(ds, run, climb) : offCard(ds);
       const text = [plannedText(run, 'run'), plannedText(climb, 'climb'), plannedText(lift, 'lift')].filter(Boolean).join('\n');
       const slot = sim.find(d => d.date === date);
@@ -1543,7 +1565,7 @@ function render() {
 
   // Running
   $('next').hidden = !(settings.runsPerWeek > 0);
-  current = settings.runsPerWeek > 0 ? suggest(days) : off();
+  ({ run: current, climb: currentClimb } = alternate(settings.runsPerWeek > 0 ? suggest(days) : off(), settings.climbDays > 0 ? suggestClimb(days) : off(), days));
   $('nextWhen').textContent = `Running · ${current.when}, ${dayName(current.target)} ${dayNum(current.target)}`;
   $('nextTitle').textContent = current.title;
   $('nextDetail').textContent = current.detail;
@@ -1564,7 +1586,7 @@ function render() {
 
   // Climbing
   $('nextClimb').hidden = !(settings.climbDays > 0);
-  currentClimb = settings.climbDays > 0 ? suggestClimb(days) : off();
+
   $('climbWhen').textContent = `Climbing · ${currentClimb.when}, ${dayName(currentClimb.target)} ${dayNum(currentClimb.target)}`;
   $('climbTitle').textContent = currentClimb.title;
   $('climbDetail').textContent = currentClimb.detail;
