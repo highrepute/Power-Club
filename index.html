@@ -64,7 +64,7 @@ label.check input { width: auto; margin: 0; }
 .wk.done, .wk.busy { color: var(--grit); }
 .wk.busy { font-style: italic; }
 .dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; flex: none; }
-.dot.run { background: var(--heather); } .dot.climb { background: var(--moss); } .dot.lift { background: var(--tarn); }
+.dot.run { background: var(--heather); } .dot.climb { background: var(--moss); } .dot.lift { background: var(--tarn); } .dot.other { background: var(--line); }
 .awaychips { margin-top: 0.6rem; align-items: center; }
 .topnav { display: flex; gap: 0.1rem; }
 .next.liftcard h2 { color: var(--tarn); font-size: 2.1rem; }
@@ -1174,7 +1174,11 @@ function renderWeek() {
   const line = (card, cls) => card && !card.off && card.log.activity !== 'rest' ? `<span class="wk"><i class="dot ${cls}"></i>${esc(card.title)}</span>` : '';
   $('weekList').innerHTML = weekRows.map(r => {
     const label = r.date === today ? 'Today' : r.date === addDays(today, 1) ? 'Tomorrow' : dayName(r.date);
-    const body = r.done ? `<span class="wk done">Logged: ${esc(r.done.split('\n').join(' · '))}</span>`
+    // A logged day shows each entry's heading only: the part before the first " - "
+    const heading = l => { const s = l.split(/\s+-\s+/)[0].trim(); return s.length > 40 ? s.slice(0, 38) + '…' : s; };
+    const dotFor = l => { const c = classify(l); return c.tags.includes('run') ? 'run' : c.climb.length ? 'climb' : c.tags.includes('weights') ? 'lift' : 'other'; };
+    const body = r.done ? r.done.split('\n').map(l => l.trim()).filter(Boolean)
+        .map(l => `<span class="wk done"><i class="dot ${dotFor(l)}"></i>${esc(heading(l)[0].toUpperCase() + heading(l).slice(1))}</span>`).join('')
       : r.busy ? '<span class="wk busy">Busy: no training</span>'
       : [line(r.run, 'run'), line(r.climb, 'climb'), line(r.lift, 'lift')].join('') || '<span class="wk busy">Rest day</span>';
     return `<li><button class="row" data-day="${r.date}"><span class="day"><b>${label}</b>${dayNum(r.date)}</span><span class="wkbody">${body}</span></button></li>`;
